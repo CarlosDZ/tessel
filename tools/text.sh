@@ -33,12 +33,18 @@ if [ "$what" = h ]; then
 	printf 'enum text_id {\n'
 	keys "$ref" | awk '{ id = toupper($0); gsub(/[.-]/, "_", id)
 		print "\tTEXT_" id "," }'
-	printf '\tTEXT_COUNT\n};\n\n#endif\n'
+	printf '\tTEXT_COUNT\n};\n\nenum act {\n'
+	keys "$ref" | awk '/^act\./ { id = toupper(substr($0, 5))
+		gsub(/[.-]/, "_", id); print "\tACT_" id "," }'
+	printf '\tACT_COUNT\n};\n\n#endif\n'
 	exit 0
 fi
 
 printf '#include "text.h"\n\nconst char *const text_keys[TEXT_COUNT] = {\n'
 keys "$ref" | awk '{ print "\t\"" $0 "\"," }'
+printf '};\n\nconst int act_texts[ACT_COUNT] = {\n'
+keys "$ref" | awk '/^act\./ { id = toupper($0); gsub(/[.-]/, "_", id)
+	print "\tTEXT_" id "," }'
 printf '};\n'
 n=0
 for f in "$ref" "$@"; do

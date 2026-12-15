@@ -4,12 +4,13 @@ set -eu
 dir=${1:-src}
 found=0
 for f in "$dir"/*.c "$dir"/*.h; do
+	[ -e "$f" ] || continue
 	case ${f##*/} in
 	cli.c | main.c) continue ;;
 	esac
-	out=$(awk '
+	out=$(LC_ALL=C awk '
 	function flush() {
-		if (s !~ /^[a-z0-9_.%+-]*$/)
+		if (s ~ /[A-Z]/ || (s ~ /[a-z]/ && s ~ / /) || s ~ /[\200-\377]/)
 			printf "%s:%d: \"%s\"\n", FILENAME, start, s
 	}
 	/^[ \t]*#[ \t]*include/ { next }

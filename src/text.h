@@ -19,6 +19,7 @@ struct text {
 };
 
 extern const char *const text_keys[TEXT_COUNT];
+extern const int act_texts[ACT_COUNT];
 extern const struct text_lang text_langs[];
 extern const int text_nlangs;
 
