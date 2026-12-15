@@ -498,6 +498,37 @@ static void test_random(void) {
 	doc_free(d);
 }
 
+static void put1(struct doc *d, int x, int v) {
+	doc_begin(d);
+	doc_put(d, 0, 0, x, 0, v);
+	doc_end(d);
+}
+
+static void test_version(void) {
+	struct doc *d = mk(16, 8);
+	uint32_t v0 = doc_version(d), v1;
+
+	put1(d, 0, 1);
+	v1 = doc_version(d);
+	CHECK(v1 != v0, "a change gives a new version");
+	doc_undo(d);
+	CHECK(doc_version(d) == v0, "undo comes back to the old one");
+	doc_redo(d);
+	CHECK(doc_version(d) == v1, "and redo to the new one");
+	doc_undo(d);
+	put1(d, 1, 1);
+	CHECK(doc_version(d) != v1 && doc_version(d) != v0,
+	      "another change after undo is another version");
+	doc_history(d, 2);
+	put1(d, 2, 1);
+	put1(d, 3, 1);
+	doc_undo(d);
+	doc_undo(d);
+	CHECK(doc_version(d) != v0,
+	      "the start of a trimmed history is not the version it began with");
+	doc_free(d);
+}
+
 int main(void) {
 	test_tiles();
 	test_new();
@@ -505,6 +536,7 @@ int main(void) {
 	test_layers();
 	test_palette();
 	test_history();
+	test_version();
 	test_random();
 	return test_summary();
 }

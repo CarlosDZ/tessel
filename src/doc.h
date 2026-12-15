@@ -85,6 +85,7 @@ struct act;
 struct hist {
 	struct act **acts;
 	int n, pos, cap, max;
+	uint32_t serial, base;
 };
 
 struct doc {
@@ -149,6 +150,7 @@ void doc_cancel(struct doc *d);
 int doc_undo(struct doc *d);
 int doc_redo(struct doc *d);
 void doc_history(struct doc *d, int max);
+uint32_t doc_version(const struct doc *d);
 
 int doc_layer_add(struct doc *d, int at, const char *name);
 int doc_layer_dup(struct doc *d, int l, const char *name);

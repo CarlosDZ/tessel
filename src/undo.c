@@ -287,6 +287,7 @@ int doc_end(struct doc *d) {
 	for (int i = h->pos; i < h->n; i++)
 		act_free(h->acts[i]);
 	h->n = h->pos;
+	a->serial = ++h->serial;
 	h->acts[h->n++] = a;
 	h->pos = h->n;
 	doc_history(d, h->max);
@@ -362,13 +363,21 @@ int doc_redo(struct doc *d) {
 	return 1;
 }
 
+uint32_t doc_version(const struct doc *d) {
+	const struct hist *h = &d->hist;
+
+	return h->pos ? h->acts[h->pos - 1]->serial : h->base;
+}
+
 void doc_history(struct doc *d, int max) {
 	struct hist *h = &d->hist;
 	int drop = 0;
 
 	h->max = max < 1 ? 1 : max;
-	while (h->n - drop > h->max && drop < h->pos)
+	while (h->n - drop > h->max && drop < h->pos) {
+		h->base = h->acts[drop]->serial;
 		act_free(h->acts[drop++]);
+	}
 	if (!drop)
 		return;
 	memmove(h->acts, h->acts + drop, (size_t)(h->n - drop) * sizeof(*h->acts));

@@ -51,6 +51,7 @@ struct act {
 	size_t sealed;
 	uint32_t *seen;
 	uint32_t seen_cap, seen_n;
+	uint32_t serial;
 };
 
 int act_tile(struct doc *d, uint32_t cel, uint32_t cell);
