@@ -49,7 +49,7 @@ void layout_draw(struct layout *l) {
 	layout_group(l, DOCK_LEFT, 3, PANEL_TOOLS, -1);
 	layout_group(l, DOCK_LEFT, 6, PANEL_VARIANTS, -1);
 	layout_group(l, DOCK_LEFT, 11, PANEL_PROPS, -1);
-	layout_group(l, DOCK_LEFT, 9, PANEL_COLOR, -1);
+	layout_group(l, DOCK_LEFT, 12, PANEL_COLOR, -1);
 	layout_group(l, DOCK_LEFT, 0, PANEL_PALETTE, -1);
 	layout_group(l, DOCK_RIGHT, 12, PANEL_PREVIEW, -1);
 	layout_group(l, DOCK_RIGHT, 12, PANEL_LAYERS, -1);
@@ -250,7 +250,7 @@ int layout_drop_at(const struct layout *l, const struct place *p, int panel,
 			d->dock = DOCK_BOTTOM;
 		else {
 			d->kind = DROP_FLOAT;
-			d->x = x - LAYOUT_FLOAT_W / 2;
+			d->x = x < LAYOUT_FLOAT_W / 2 ? 0 : x - LAYOUT_FLOAT_W / 2;
 			d->y = y;
 		}
 	} else {
@@ -337,21 +337,23 @@ int layout_move(struct layout *l, int panel, const struct drop *d) {
 
 int layout_resize(struct layout *l, const struct place *p, int edge, int x,
                   int y) {
-	int g;
+	int g = edge >= EDGE_CORNER ? edge - EDGE_CORNER : edge - EDGE_GROUP;
 
+	if (edge >= EDGE_GROUP && (g >= l->ngroups || g >= PANEL_COUNT))
+		return -2;
 	if (edge == EDGE_LEFT)
 		l->left = layout_clamp(x, 8, 999);
 	else if (edge == EDGE_RIGHT)
-		l->right = layout_clamp(p->cols - x, 8, 999);
+		l->right = layout_clamp(p->cols - 1 - x, 8, 999);
 	else if (edge == EDGE_BOTTOM)
-		l->bottom = layout_clamp(p->rows - 1 - y, 3, 999);
-	else if (edge >= EDGE_GROUP && (g = edge - EDGE_GROUP) < l->ngroups &&
-	         edge < EDGE_CORNER && l->g[g].dock != DOCK_FLOAT)
-		l->g[g].size = layout_clamp(
-		    l->g[g].dock == DOCK_BOTTOM ? x - p->group[g].x : y - p->group[g].y,
-		    2, 999);
-	else if (edge >= EDGE_CORNER && (g = edge - EDGE_CORNER) < l->ngroups &&
-	         l->g[g].dock == DOCK_FLOAT) {
+		l->bottom = layout_clamp(p->rows - 2 - y, 3, 999);
+	else if (edge >= EDGE_GROUP && edge < EDGE_CORNER &&
+	         l->g[g].dock != DOCK_FLOAT)
+		l->g[g].size =
+		    layout_clamp(l->g[g].dock == DOCK_BOTTOM ? x - p->group[g].x + 1
+		                                             : y - p->group[g].y + 1,
+		                 2, 999);
+	else if (edge >= EDGE_CORNER && l->g[g].dock == DOCK_FLOAT) {
 		l->g[g].x = p->group[g].x;
 		l->g[g].y = p->group[g].y;
 		l->g[g].w = layout_clamp(x - p->group[g].x + 1, 8, 999);
@@ -374,6 +376,15 @@ int layout_bar_toggle(struct layout *l, int act) {
 	if (l->nbar == LAYOUT_BAR_MAX)
 		return -2;
 	l->bar[l->nbar++] = act;
+	return 0;
+}
+
+int layout_bar_remove(struct layout *l, int i) {
+	if (i < 0 || i >= l->nbar)
+		return -2;
+	memmove(l->bar + i, l->bar + i + 1,
+	        (size_t)(l->nbar - i - 1) * sizeof(*l->bar));
+	l->bar[--l->nbar] = 0;
 	return 0;
 }
 

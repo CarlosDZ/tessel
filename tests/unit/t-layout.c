@@ -47,8 +47,8 @@ static void test_place(void) {
 	CHECK(at(&p, &l, PANEL_TOOLS, 0, 2, 24, 3) &&
 	          at(&p, &l, PANEL_VARIANTS, 0, 5, 24, 6) &&
 	          at(&p, &l, PANEL_PROPS, 0, 11, 24, 11) &&
-	          at(&p, &l, PANEL_COLOR, 0, 22, 24, 9) &&
-	          at(&p, &l, PANEL_PALETTE, 0, 31, 24, 13),
+	          at(&p, &l, PANEL_COLOR, 0, 22, 24, 12) &&
+	          at(&p, &l, PANEL_PALETTE, 0, 34, 24, 10),
 	      "tools, sub tools, property, color and palette on the left");
 	CHECK(at(&p, &l, PANEL_PREVIEW, 134, 2, 26, 12) &&
 	          at(&p, &l, PANEL_LAYERS, 134, 14, 26, 12) &&
@@ -171,14 +171,14 @@ static void test_resize(void) {
 	layout_place(&l, 160, 45, &p);
 	CHECK(layout_resize(&l, &p, EDGE_LEFT, 30, 20) == 0 && l.left == 30 &&
 	          layout_resize(&l, &p, EDGE_RIGHT, 120, 20) == 0 &&
-	          l.right == 40 &&
-	          layout_resize(&l, &p, EDGE_BOTTOM, 50, 30) == 0 && l.bottom == 14,
-	      "docks are resized from their edges");
+	          l.right == 39 &&
+	          layout_resize(&l, &p, EDGE_BOTTOM, 50, 30) == 0 && l.bottom == 13,
+	      "docks are resized from the line next to the canvas");
 	CHECK(layout_resize(&l, &p, EDGE_GROUP + 2, 3, 14) == 0 &&
-	          l.g[2].size == 3 &&
+	          l.g[2].size == 4 &&
 	          layout_resize(&l, &p, EDGE_GROUP + 2, 3, 9) == 0 &&
 	          l.g[2].size == 2,
-	      "a panel is resized from the one below it");
+	      "a panel is resized from its last row");
 	CHECK(layout_resize(&l, &p, EDGE_CORNER + 2, 3, 9) == -2 &&
 	          layout_resize(&l, &p, 99, 3, 9) == -2,
 	      "only floating panels have a corner");

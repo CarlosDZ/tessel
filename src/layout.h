@@ -80,6 +80,7 @@ int layout_move(struct layout *l, int panel, const struct drop *d);
 int layout_resize(struct layout *l, const struct place *p, int edge, int x,
                   int y);
 int layout_bar_toggle(struct layout *l, int act);
+int layout_bar_remove(struct layout *l, int i);
 const char *layout_panel_name(int panel);
 size_t layout_write(const struct layout *l, char *out, size_t n);
 int layout_read(struct layout *l, const char *key, const char *value);
