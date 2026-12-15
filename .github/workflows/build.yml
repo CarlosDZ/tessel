@@ -10,9 +10,9 @@ jobs:
     runs-on: ubuntu-24.04
     container: almalinux:8
     steps:
-      - run: dnf -y install gcc make git libasan libubsan
+      - run: dnf -y install gcc make git curl tar libasan libubsan
       - uses: actions/checkout@v4
-      - run: make check
+      - run: make portable-check
       - run: make portable
       - run: |
           newest=$(objdump -T build/portable/tessel | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
