@@ -38,7 +38,7 @@ static int project_meta_in(struct doc *d, const struct ttoap *p) {
 		struct doc_frame *df = &d->frames[k];
 
 		df->duration = fr->duration;
-		df->npal = fr->npal;
+		df->npal = df->cap_pal = fr->npal;
 		if (!fr->npal)
 			continue;
 		if (!(df->pal = calloc(fr->npal, sizeof(*df->pal))))
@@ -46,9 +46,14 @@ static int project_meta_in(struct doc *d, const struct ttoap *p) {
 		for (int i = 0; i < fr->npal; i++) {
 			const struct ttoa_palchg *c =
 			    &p->palchg[fr->pal_first + (uint32_t)i];
+			int at = i;
 
-			df->pal[i].entry = c->entry;
-			project_color_in(&df->pal[i].color, &c->color, p->names);
+			while (at > 0 && df->pal[at - 1].entry > c->entry) {
+				df->pal[at] = df->pal[at - 1];
+				at--;
+			}
+			df->pal[at].entry = c->entry;
+			project_color_in(&df->pal[at].color, &c->color, p->names);
 		}
 	}
 	if (p->nanims && doc_reserve_anims(d) < 0)

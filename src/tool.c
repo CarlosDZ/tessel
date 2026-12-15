@@ -403,7 +403,9 @@ int ed_event(struct ed *e, const struct ev *in) {
 	return -2;
 }
 
-static int tool_settle(struct ed *e, int rc) {
+int ed_ready(struct ed *e) { return e->down ? -2 : ed_drop(e); }
+
+int ed_settle(struct ed *e, int rc) {
 	if (e->frame >= e->doc->nframes)
 		e->frame = e->doc->nframes - 1;
 	if (e->layer >= e->doc->nlayers)
@@ -414,13 +416,13 @@ static int tool_settle(struct ed *e, int rc) {
 int ed_undo(struct ed *e) {
 	if (e->down)
 		return -2;
-	return tool_settle(e, doc_undo(e->doc));
+	return ed_settle(e, doc_undo(e->doc));
 }
 
 int ed_redo(struct ed *e) {
 	if (e->down)
 		return -2;
-	return tool_settle(e, doc_redo(e->doc));
+	return ed_settle(e, doc_redo(e->doc));
 }
 
 int ed_tool(struct ed *e, enum tool t) {

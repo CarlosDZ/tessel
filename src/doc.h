@@ -12,6 +12,7 @@
 #define DOC_LABEL TTOAP_LABEL_MAX
 #define DOC_ERR TTOA_ERR_MAX
 #define DOC_HISTORY 500
+#define DOC_FRAME_MS 100
 
 struct rect {
 	int x, y, w, h;
@@ -29,7 +30,7 @@ struct doc_palchg {
 
 struct doc_frame {
 	int duration;
-	int npal;
+	int npal, cap_pal;
 	struct doc_palchg *pal;
 };
 
@@ -164,6 +165,18 @@ int doc_ramp_set(struct doc *d, int i, const struct doc_ramp *r);
 int doc_ramp_del(struct doc *d, int i);
 int doc_ramp_find(const struct doc *d, int i, int v);
 int doc_anim_cycle(struct doc *d, int ramp, int dir, int ms, const char *name);
+int doc_anim_add(struct doc *d, int ai, const char *name);
+int doc_anim_dup(struct doc *d, int ai, const char *name);
+int doc_anim_del(struct doc *d, int ai);
+int doc_anim_move(struct doc *d, int from, int to);
+int doc_anim_set(struct doc *d, int ai, const char *name, int loop);
+int doc_frames_copy(struct doc *d, int src, int n, int ai, int k);
+int doc_frames_del(struct doc *d, int ai, int k, int n);
+int doc_frame_move(struct doc *d, int ai, int from, int to);
+int doc_frames_ms(struct doc *d, int f, int n, int ms);
+int doc_frame_color(struct doc *d, int f, int entry, const struct doc_color *c);
+int doc_anim_at(const struct doc *d, int ai, uint64_t ms);
+void doc_frame_palette(const struct doc *d, int f, struct doc_color *out);
 
 int doc_sel_set(struct doc *d, const struct doc_sel *s);
 struct flt *flt_new(int w, int h);
@@ -179,5 +192,8 @@ int doc_reserve_ramps(struct doc *d);
 
 int doc_label_ok(const char *s);
 int doc_name_ok(const char *s);
+int doc_color_ok(const struct doc_color *c);
+void doc_color_norm(struct doc_color *c);
+int doc_color_same(const struct doc_color *a, const struct doc_color *b);
 
 #endif

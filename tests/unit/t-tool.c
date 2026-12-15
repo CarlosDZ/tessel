@@ -751,6 +751,62 @@ static void random_ramp(struct doc *d) {
 		doc_ramp_set(d, rand() % (d->nramps + 1), &r);
 }
 
+static void random_anim(struct ed *e) {
+	struct doc *d = e->doc;
+	int ai = rand() % d->nanims, n = d->anims[ai].n, k = rand() % n, rc = 0;
+	char name[16];
+	struct doc_color c = {{TTOA_FIXED, 255, 0, 0, 0, 0, 0}, ""};
+
+	if (ed_ready(e) < 0)
+		return;
+	snprintf(name, sizeof(name), "n%d", rand() % 6);
+	c.c.r = (uint8_t)(rand() % 3 * 100);
+	switch (rand() % 11) {
+	case 0:
+		if (d->nframes < 40)
+			rc = doc_anim_add(d, rand() % (d->nanims + 1), name);
+		break;
+	case 1:
+		if (d->nframes + n < 40)
+			rc = doc_anim_dup(d, ai, name);
+		break;
+	case 2:
+		if (d->nanims > 1)
+			rc = doc_anim_del(d, ai);
+		break;
+	case 3:
+		rc = doc_anim_move(d, ai, rand() % d->nanims);
+		break;
+	case 4:
+		rc = doc_anim_set(d, ai, name, rand() % 2);
+		break;
+	case 5:
+		k = 1 + rand() % (d->nframes - 1);
+		if (d->nframes < 40)
+			rc = doc_frames_copy(d, k, 1 + rand() % (d->nframes - k), ai,
+			                     rand() % (n + 1));
+		break;
+	case 6:
+		if (n > 1)
+			rc = doc_frames_del(d, ai, k, 1 + rand() % (n - k - (k == 0)));
+		break;
+	case 7:
+		rc = doc_frame_move(d, ai, k, rand() % n);
+		break;
+	case 8:
+		rc = doc_frames_ms(d, d->anims[ai].first + k, 1, 1 + rand() % 300);
+		break;
+	case 9:
+		rc = doc_frame_color(d, d->anims[ai].first + k, 1 + rand() % 3,
+		                     rand() % 3 ? &c : NULL);
+		break;
+	default:
+		rc = doc_pal_set(d, 1 + rand() % 3, &c);
+		break;
+	}
+	ed_settle(e, rc);
+}
+
 static void test_random(void) {
 	struct doc *d = random_doc();
 	struct ed e;
@@ -759,7 +815,7 @@ static void test_random(void) {
 	ed_init(&e, d);
 	srand(3);
 	for (step = 0; step < 3000 && ok; step++) {
-		int r = rand() % 27;
+		int r = rand() % 29;
 
 		if (r < 12) {
 			random_stroke(&e);
@@ -796,6 +852,8 @@ static void test_random(void) {
 				         1 + rand() % 200, name);
 		} else if (r < 26) {
 			random_ramp(d);
+		} else if (r < 28) {
+			random_anim(&e);
 		} else {
 			struct state a, b;
 			int n = 0;
@@ -812,9 +870,9 @@ static void test_random(void) {
 		ok &= !e.down && !d->act && !e.touched && e.frame < d->nframes &&
 		      e.layer < d->nlayers && consistent(d);
 	}
-	CHECK(ok, "3000 random steps with every tool, cycles and ramps keep the "
-	          "merge and the counter right, and undo and redo come back to "
-	          "the same drawing");
+	CHECK(ok, "3000 random steps with every tool, cycles, ramps, animations "
+	          "and frames keep the merge and the counter right, and undo and "
+	          "redo come back to the same drawing");
 	if (!ok)
 		printf("# failed at step %d\n", step);
 	ed_free(&e);

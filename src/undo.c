@@ -29,6 +29,8 @@ static void undo_op_free(struct op *o) {
 		break;
 	case OP_ANIM_IN:
 	case OP_ANIM_OUT:
+	case OP_FRAMES_IN:
+	case OP_FRAMES_OUT:
 		astash_free(o->p);
 		break;
 	case OP_SEL:
@@ -199,6 +201,28 @@ static void undo_op(struct doc *d, struct op *o, int forward) {
 			doc_insert_anim(d, o->a, o->p);
 		else
 			doc_remove_anim(d, o->a, o->p);
+		break;
+	case OP_FRAMES_IN:
+	case OP_FRAMES_OUT:
+		if (forward == (o->kind == OP_FRAMES_IN))
+			doc_insert_frames(d, o->a, o->b, o->p);
+		else
+			doc_remove_frames(d, o->a, o->b, o->p);
+		break;
+	case OP_ANIM_MOVE:
+		doc_move_anim(d, forward ? o->a : o->b, forward ? o->b : o->a);
+		break;
+	case OP_FRAME_MOVE:
+		doc_move_frame(d, forward ? o->a : o->b, forward ? o->b : o->a);
+		break;
+	case OP_ANIM_META:
+		doc_anim_meta(d, o->a, forward ? o->q : o->p);
+		break;
+	case OP_FRAME_MS:
+		d->frames[o->a].duration = ((int *)o->p)[forward ? 1 : 0];
+		break;
+	case OP_FRAME_PAL:
+		doc_frame_pal_put(d, o->a, o->b, forward ? o->q : o->p);
 		break;
 	}
 }

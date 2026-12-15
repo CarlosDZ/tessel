@@ -51,7 +51,15 @@ int doc_name_ok(const char *s) {
 	return i >= 1 && i <= TTOA_NAME_MAX;
 }
 
-static int doc_color_ok(const struct doc_color *c) {
+void doc_color_norm(struct doc_color *c) {
+	size_t n = c->c.kind == TTOA_NAMED ? strnlen(c->name, sizeof(c->name)) : 0;
+
+	memset(c->name + n, 0, sizeof(c->name) - n);
+	if (c->c.kind == TTOA_NAMED)
+		c->c.ref = 0;
+}
+
+int doc_color_ok(const struct doc_color *c) {
 	if (c->c.reserved)
 		return 0;
 	switch (c->c.kind) {
@@ -674,26 +682,31 @@ int doc_pal_set(struct doc *d, int entry, const struct doc_color *c) {
 
 	if (!doc_idle(d) || entry < 1 || entry >= d->npal || !doc_color_ok(c))
 		return -2;
-	if (!memcmp(&d->pal[entry], c, sizeof(*c)))
+	if (doc_color_same(&d->pal[entry], c))
 		return 0;
 	old = malloc(sizeof(*old));
 	new = malloc(sizeof(*new));
-	if (!old || !new) {
+	if (!old || !new || doc_begin(d) < 0) {
 		free(old);
 		free(new);
 		return -1;
 	}
 	*old = d->pal[entry];
 	*new = *c;
-	d->pal[entry] = *c;
-	d->pal_dirty[entry / 8] |= (uint8_t)(1u << entry % 8);
-	if (doc_step(d, OP_PAL, entry, 0, old, new) < 0) {
-		d->pal[entry] = *old;
+	doc_color_norm(new);
+	if (act_op(d, OP_PAL, entry, 0, old, new) < 0) {
 		free(old);
 		free(new);
+		doc_cancel(d);
 		return -1;
 	}
-	return 0;
+	d->pal[entry] = *new;
+	d->pal_dirty[entry / 8] |= (uint8_t)(1u << entry % 8);
+	if (doc_frame_ripple(d, old, new) < 0) {
+		doc_cancel(d);
+		return -1;
+	}
+	return doc_end(d);
 }
 
 int doc_pal_add(struct doc *d, const struct doc_color *c) {
@@ -705,7 +718,8 @@ int doc_pal_add(struct doc *d, const struct doc_color *c) {
 	if (!(new = malloc(sizeof(*new))))
 		return -1;
 	*new = *c;
-	d->pal[e] = *c;
+	doc_color_norm(new);
+	d->pal[e] = *new;
 	d->npal++;
 	d->pal_dirty[e / 8] |= (uint8_t)(1u << e % 8);
 	if (doc_step(d, OP_NPAL, e, 0, new, NULL) < 0) {

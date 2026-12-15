@@ -93,6 +93,8 @@ void ed_free(struct ed *e);
 int ed_event(struct ed *e, const struct ev *ev);
 int ed_undo(struct ed *e);
 int ed_redo(struct ed *e);
+int ed_ready(struct ed *e);
+int ed_settle(struct ed *e, int rc);
 int ed_tool(struct ed *e, enum tool t);
 int ed_layer(struct ed *e, int l);
 int ed_frame(struct ed *e, int f);
