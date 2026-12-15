@@ -136,6 +136,18 @@ int ed_select_all(struct ed *e) {
 	return select_step_end(d, doc_sel_set(d, &s));
 }
 
+int ed_select_rect(struct ed *e, struct rect r) {
+	struct doc *d = e->doc;
+	struct doc_sel s = {1, r, NULL, NULL};
+
+	if (e->down || r.w < 1 || r.h < 1 || r.x < 0 || r.y < 0 ||
+	    r.x + r.w > d->w || r.y + r.h > d->h)
+		return -2;
+	if (doc_begin(d) < 0)
+		return -1;
+	return select_step_end(d, doc_sel_set(d, &s));
+}
+
 int ed_select_none(struct ed *e) {
 	struct doc *d = e->doc;
 	struct doc_sel s = {0, {0, 0, 0, 0}, NULL, NULL};

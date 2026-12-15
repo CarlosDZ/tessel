@@ -107,6 +107,7 @@ int ed_frame(struct ed *e, int f);
 
 int ed_select_all(struct ed *e);
 int ed_select_none(struct ed *e);
+int ed_select_rect(struct ed *e, struct rect r);
 int ed_drop(struct ed *e);
 int ed_clear(struct ed *e);
 int ed_flip(struct ed *e, int vertical);
