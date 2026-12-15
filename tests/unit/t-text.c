@@ -48,7 +48,7 @@ static void test_languages(void) {
 	      "English comes first, and Spanish is there");
 	for (int i = 0; i < text_nlangs; i++) {
 		struct text t;
-		int missing, extra, holes, ok;
+		int missing = 0, extra = 0, holes = 0, ok;
 		char what[96];
 
 		ok = text_load(&t, i) == 0 && complete(i, &missing, &extra, &holes) &&
