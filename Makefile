@@ -13,7 +13,7 @@ include deps.mk
 TUNDRA_STD  = -std=c11
 TUNDRA_DEFS = -D_GNU_SOURCE -DTESSEL_VERSION=\"$(VERSION)\"
 TUNDRA_DEFS += $(if $(filter window,$(OUT)),-DTESSEL_WINDOW,-DTESSEL_FROST)
-TUNDRA_INC  = -Isrc
+TUNDRA_INC  = -Isrc -I$(BUILD)/gen
 TUNDRA_LINK =
 TUNDRA_LIBS =
 
@@ -51,7 +51,10 @@ endif
 
 SRCS = $(wildcard src/*.c)
 HDRS = $(wildcard src/*.h)
-OBJS = $(SRCS:src/%.c=$(BUILD)/%.o)
+GEN = $(BUILD)/gen
+LANGS = lang/en $(filter-out lang/en,$(sort $(wildcard lang/*)))
+GENS = $(GEN)/text-ids.h $(GEN)/text-langs.c
+OBJS = $(SRCS:src/%.c=$(BUILD)/%.o) $(GEN)/text-langs.o
 DEPFILES = $(OBJS:.o=.d) $(LIB_OBJS:.o=.d)
 
 all: $(TARGET)
@@ -65,6 +68,18 @@ $(BUILD)/%.o: src/%.c | $(FETCHED)
 	@mkdir -p $(dir $@)
 	$(CC) $(TUNDRA_STD) $(CPPFLAGS) $(CFLAGS) $(TUNDRA_INC) $(TUNDRA_DEFS) \
 		-MMD -MP -c $< -o $@
+
+$(GEN)/text-langs.o: $(GEN)/text-langs.c
+	$(CC) $(TUNDRA_STD) $(CPPFLAGS) $(CFLAGS) $(TUNDRA_INC) $(TUNDRA_DEFS) \
+		-c $< -o $@
+
+$(GEN)/text-ids.h: lang/en tools/text.sh
+	@mkdir -p $(dir $@)
+	sh tools/text.sh h lang/en > $@.tmp && mv $@.tmp $@
+
+$(GEN)/text-langs.c: $(LANGS) tools/text.sh
+	@mkdir -p $(dir $@)
+	sh tools/text.sh c $(LANGS) > $@.tmp && mv $@.tmp $@
 
 $(TOA_OBJS): $(BUILD)/lib/toa/%.o: | $(FETCHED)
 	@mkdir -p $(dir $@)
@@ -87,7 +102,7 @@ $(DEPS)/wuffs-$(WUFFS_VERSION):
 
 -include $(DEPFILES)
 
-$(OBJS): Makefile metapkg
+$(OBJS): Makefile metapkg $(GEN)/text-ids.h
 $(LIB_OBJS): Makefile deps.mk
 
 PORTABLE = OUT=window BUILD=build/portable TARGET=build/portable/tessel \
@@ -116,13 +131,14 @@ UNIT_TESTS = $(patsubst tests/unit/%.c,$(TEST_BUILD)/unit/%$(EXE),$(wildcard tes
 TEST_RUN ?=
 
 $(TEST_BUILD)/unit/%$(EXE): tests/unit/%.c $(wildcard tests/unit/*.h) \
-		$(SRCS) $(HDRS) $(LIB_OBJS) | $(FETCHED)
+		$(SRCS) $(HDRS) $(GENS) $(LIB_OBJS) | $(FETCHED)
 	@mkdir -p $(dir $@)
 	$(CC) $(TUNDRA_STD) $(CFLAGS) $(UNIT_FLAGS) $(TUNDRA_INC) -Itests/unit \
 		$(TUNDRA_DEFS) $(TUNDRA_LINK) -o $@ $< $(LIB_OBJS) $(TUNDRA_LIBS)
 
 check-unit: $(UNIT_TESTS)
-	@rc=0; for t in $(UNIT_TESTS); do echo "# $$t"; \
+	@rc=0; sh tests/no-text.sh src || rc=1; \
+		for t in $(UNIT_TESTS); do echo "# $$t"; \
 		$(TEST_ENV) $(TEST_RUN) $$t || rc=1; done; exit $$rc
 
 check: check-unit $(TARGET)

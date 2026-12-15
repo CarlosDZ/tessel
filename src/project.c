@@ -14,6 +14,11 @@ static int project_fail(char *err, int rc, const char *fmt, ...) {
 	return rc;
 }
 
+static int project_oom(char *err) {
+	err[0] = 0;
+	return -1;
+}
+
 static void project_color_in(struct doc_color *dc, const struct ttoa_color *c,
                              const char *names) {
 	memset(dc, 0, sizeof(*dc));
@@ -153,15 +158,15 @@ int project_load(const void *buf, size_t len, struct doc **out, char *err) {
 	if (ttoap_open(buf, len, &p) < 0)
 		return project_fail(err, -2, "%s", p.err);
 	if (doc_alloc(&d, p.width, p.height, p.nlayers, p.nframes) < 0)
-		return project_fail(err, -1, "out of memory");
+		return project_oom(err);
 	if (project_meta_in(d, &p) < 0 || project_cels_in(d, &p) < 0) {
 		doc_free(d);
-		return project_fail(err, -1, "out of memory");
+		return project_oom(err);
 	}
 	doc_touch_all(d);
 	if (doc_flush(d) < 0) {
 		doc_free(d);
-		return project_fail(err, -1, "out of memory");
+		return project_oom(err);
 	}
 	*out = d;
 	return 0;
@@ -493,7 +498,7 @@ int project_save(const struct doc *d, void **buf, size_t *len, char *err) {
 	*buf = NULL;
 	*len = 0;
 	if (!a || project_alloc_out(d, a) < 0 || project_fill(d, &o, a) < 0) {
-		rc = project_fail(err, -1, "out of memory");
+		rc = project_oom(err);
 		goto out;
 	}
 	p.width = d->w;
@@ -527,7 +532,7 @@ int project_save(const struct doc *d, void **buf, size_t *len, char *err) {
 		ttoap_write(&p, NULL, 0);
 		rc = project_fail(err, -2, "%s", p.err);
 	} else if (!(*buf = malloc(size))) {
-		rc = project_fail(err, -1, "out of memory");
+		rc = project_oom(err);
 	} else if (ttoap_write(&p, *buf, size) < 0) {
 		free(*buf);
 		*buf = NULL;
