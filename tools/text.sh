@@ -33,7 +33,7 @@ if [ "$what" = h ]; then
 	printf 'enum text_id {\n'
 	keys "$ref" | awk '{ id = toupper($0); gsub(/[.-]/, "_", id)
 		print "\tTEXT_" id "," }'
-	printf '\tTEXT_COUNT\n};\n\nenum act {\n'
+	printf '\tTEXT_COUNT\n};\n\nenum action {\n'
 	keys "$ref" | awk '/^act\./ { id = toupper(substr($0, 5))
 		gsub(/[.-]/, "_", id); print "\tACT_" id "," }'
 	printf '\tACT_COUNT\n};\n\n#endif\n'
