@@ -57,6 +57,11 @@ struct tgroup {
 	} *m;
 };
 
+struct clip {
+	int w, h;
+	uint8_t *px;
+};
+
 struct ed {
 	struct doc *doc;
 	enum tool tool;
@@ -85,6 +90,7 @@ struct ed {
 	int *tg_of;
 	struct tgroup *tg;
 	int ntg, cap_tg;
+	struct clip clip;
 	char err[DOC_ERR];
 };
 
@@ -106,6 +112,10 @@ int ed_clear(struct ed *e);
 int ed_flip(struct ed *e, int vertical);
 int ed_rotate(struct ed *e, int clockwise);
 int ed_cycle(struct ed *e, int ramp, int dir, int ms, const char *name);
+int ed_pixel(struct ed *e, int x, int y, int v);
+int ed_copy(struct ed *e);
+int ed_cut(struct ed *e);
+int ed_paste(struct ed *e, int x, int y);
 
 int paint_plot(struct ed *e, int x, int y, int v);
 int paint_point(struct ed *e, int x, int y, int v);

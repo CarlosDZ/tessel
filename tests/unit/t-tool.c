@@ -673,6 +673,64 @@ static int same(const struct state *a, const struct state *b) {
 	       a->sel.r.h == b->sel.r.h;
 }
 
+static void test_clipboard(void) {
+	static const char *const rows[H] = {"11.1..33........", "1.31..3.........",
+	                                    "1111............", 0};
+	static const char *const pasted[H] = {"11.1..33........",
+	                                      "1.31..3.........",
+	                                      "1111............",
+	                                      "..........11.1..",
+	                                      "..........1..1..",
+	                                      "..........1111..",
+	                                      0};
+	static const char *const cut[H] = {"......33........", "..3...3.........",
+	                                   "................", "................",
+	                                   "...11.1.........", "...1..1.........",
+	                                   "...1111.........", 0};
+	static const char *const dots[H] = {"2.......3.......", 0};
+	struct doc *d = setup(rows);
+	struct ed e;
+	int steps;
+
+	ed_init(&e, d);
+	CHECK(ed_copy(&e) == -2 && ed_paste(&e, 0, 0) == -2,
+	      "nothing to copy or paste without a selection");
+	e.tool = TOOL_WAND;
+	play(&e, "d0,0 u0,0");
+	steps = d->hist.pos;
+	CHECK(ed_copy(&e) == 0 && e.clip.w == 4 && e.clip.h == 3 &&
+	          d->hist.pos == steps,
+	      "copy takes the selected pixels and leaves no step");
+	CHECK(ed_paste(&e, 10, 3) == 0 && matches(d, pasted, 1) && d->sel.flt &&
+	          d->sel.r.x == 10 && d->hist.pos == steps + 1,
+	      "paste floats them where asked, in one step");
+	CHECK(ed_flip(&e, 0) == 0 && ed_undo(&e) == 1 && ed_undo(&e) == 1 &&
+	          matches(d, rows, 1) && consistent(d),
+	      "the pasted pixels flip, and undo takes them away");
+	e.tool = TOOL_WAND;
+	play(&e, "d0,0 u0,0");
+	CHECK(ed_cut(&e) == 0 && ed_paste(&e, 3, 4) == 0 && matches(d, cut, 1) &&
+	          consistent(d),
+	      "cut leaves a hole, and paste puts the shape elsewhere");
+	CHECK(ed_copy(&e) == 0 && e.clip.w == 4 && ed_paste(&e, 3, 4) == 0 &&
+	          matches(d, cut, 1),
+	      "a floating paste is copied as it floats");
+	ed_free(&e);
+	doc_free(d);
+	d = setup((const char *const[H]){0});
+	ed_init(&e, d);
+	e.color[0] = 2;
+	e.tilemode = 0;
+	CHECK(ed_pixel(&e, 0, 0, 2) == 0 && ed_pixel(&e, 8, 0, 3) == 0 &&
+	          matches(d, dots, 1) && ed_pixel(&e, 16, 0, 1) == -2,
+	      "a single pixel is painted, and not outside");
+	doc_layer_flags(d, 0, DOC_LOCKED);
+	CHECK(ed_pixel(&e, 1, 0, 2) == -2 && ed_paste(&e, 0, 0) == -2,
+	      "not on a locked layer");
+	ed_free(&e);
+	doc_free(d);
+}
+
 static struct doc *random_doc(void) {
 	static const struct doc_ramp ramps[2] = {{"Warm", 3, {1, 2, 3}},
 	                                         {"Odd", 2, {3, 1}}};
@@ -853,7 +911,12 @@ static void test_random(void) {
 		} else if (r < 26) {
 			random_ramp(d);
 		} else if (r < 28) {
-			random_anim(&e);
+			if (rand() % 3)
+				random_anim(&e);
+			else if (rand() % 2)
+				rand() % 2 ? ed_copy(&e) : ed_cut(&e);
+			else
+				ed_paste(&e, rand() % 20 - 2, rand() % 12 - 2);
 		} else {
 			struct state a, b;
 			int n = 0;
@@ -886,6 +949,7 @@ int main(void) {
 	test_locked();
 	test_selection();
 	test_wand();
+	test_clipboard();
 	test_tilemode_frames();
 	test_ellipses();
 	test_random();

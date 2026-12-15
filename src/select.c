@@ -18,10 +18,16 @@ static int select_src(const struct flt *f, int x, int y) {
 }
 
 static struct rect select_union(struct rect a, struct rect b) {
-	int x0 = a.x < b.x ? a.x : b.x, y0 = a.y < b.y ? a.y : b.y;
-	int x1 = a.x + a.w > b.x + b.w ? a.x + a.w : b.x + b.w;
-	int y1 = a.y + a.h > b.y + b.h ? a.y + a.h : b.y + b.h;
+	int x0, y0, x1, y1;
 
+	if (a.w <= 0 || a.h <= 0)
+		return b;
+	if (b.w <= 0 || b.h <= 0)
+		return a;
+	x0 = a.x < b.x ? a.x : b.x;
+	y0 = a.y < b.y ? a.y : b.y;
+	x1 = a.x + a.w > b.x + b.w ? a.x + a.w : b.x + b.w;
+	y1 = a.y + a.h > b.y + b.h ? a.y + a.h : b.y + b.h;
 	return (struct rect){x0, y0, x1 - x0, y1 - y0};
 }
 
@@ -32,23 +38,18 @@ static int select_base(const struct doc *d, const struct snap *s, int x,
 	return t ? t->px[y % 8 * 8 + x % 8] : 0;
 }
 
-int sel_lift(struct ed *e) {
+static struct flt *select_flt(struct ed *e, int w, int h) {
 	struct doc *d = e->doc;
-	struct rect r = d->sel.r;
 	struct tile **c = doc_cel(d, e->frame, e->layer);
-	struct doc_sel s;
 	struct snap *base;
 	struct flt *f;
-	int rc;
 
-	if (!d->sel.on || d->sel.flt || !doc_editable(d, e->layer))
-		return -2;
-	if (!(f = flt_new(r.w, r.h)))
-		return -1;
+	if (!(f = flt_new(w, h)))
+		return NULL;
 	base = malloc(sizeof(*base) + (size_t)d->ncells * sizeof(struct tile *));
 	if (!base) {
 		flt_unref(f);
-		return -1;
+		return NULL;
 	}
 	base->refs = 1;
 	base->n = d->ncells;
@@ -57,6 +58,20 @@ int sel_lift(struct ed *e) {
 	f->base = base;
 	f->frame = e->frame;
 	f->layer = e->layer;
+	return f;
+}
+
+int sel_lift(struct ed *e) {
+	struct doc *d = e->doc;
+	struct rect r = d->sel.r;
+	struct doc_sel s;
+	struct flt *f;
+	int rc;
+
+	if (!d->sel.on || d->sel.flt || !doc_editable(d, e->layer))
+		return -2;
+	if (!(f = select_flt(e, r.w, r.h)))
+		return -1;
 	f->src = r;
 	if ((f->srcmask = d->sel.mask))
 		f->srcmask->refs++;
@@ -243,4 +258,57 @@ int ed_flip(struct ed *e, int vertical) {
 
 int ed_rotate(struct ed *e, int clockwise) {
 	return select_transform(e, clockwise ? 2 : 3);
+}
+
+int ed_copy(struct ed *e) {
+	struct doc *d = e->doc;
+	const struct flt *f = d->sel.flt;
+	struct rect r = d->sel.r;
+	uint8_t *px;
+
+	if (e->down || !d->sel.on || r.w < 1 || r.h < 1)
+		return -2;
+	if (f)
+		r = (struct rect){r.x, r.y, f->w, f->h};
+	if (!(px = calloc((size_t)r.w * (size_t)r.h, 1)))
+		return -1;
+	if (f)
+		memcpy(px, f->px, (size_t)r.w * (size_t)r.h);
+	for (int y = 0; !f && y < r.h; y++)
+		for (int x = 0; x < r.w; x++)
+			if (doc_sel_has(&d->sel, r.x + x, r.y + y))
+				px[y * r.w + x] =
+				    (uint8_t)doc_get(d, e->frame, e->layer, r.x + x, r.y + y);
+	free(e->clip.px);
+	e->clip = (struct clip){r.w, r.h, px};
+	return 0;
+}
+
+int ed_cut(struct ed *e) {
+	int rc = ed_copy(e);
+
+	return rc < 0 ? rc : ed_clear(e);
+}
+
+int ed_paste(struct ed *e, int x, int y) {
+	struct doc *d = e->doc;
+	struct flt *f;
+	int rc;
+
+	if (e->down || !e->clip.px || !doc_editable(d, e->layer))
+		return -2;
+	if (doc_begin(d) < 0)
+		return -1;
+	if (d->sel.flt) {
+		struct doc_sel s = {1, d->sel.r, d->sel.mask, NULL};
+
+		if ((rc = doc_sel_set(d, &s)) < 0)
+			return select_step_end(d, rc);
+	}
+	if (!(f = select_flt(e, e->clip.w, e->clip.h)))
+		return select_step_end(d, -1);
+	memcpy(f->px, e->clip.px, (size_t)e->clip.w * (size_t)e->clip.h);
+	rc = sel_place(e, f, (struct rect){x, y, e->clip.w, e->clip.h}, NULL);
+	flt_unref(f);
+	return select_step_end(d, rc);
 }

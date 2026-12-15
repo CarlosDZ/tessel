@@ -72,6 +72,8 @@ void ed_free(struct ed *e) {
 		doc_cancel(e->doc);
 	paint_end(e);
 	e->down = 0;
+	free(e->clip.px);
+	memset(&e->clip, 0, sizeof(e->clip));
 }
 
 static int tool_clamp(int v) {
@@ -148,6 +150,19 @@ static int tool_once(struct ed *e, int (*fn)(struct ed *, int, int, int), int a,
 	doc_end(d);
 	paint_end(e);
 	return doc_flush(d);
+}
+
+static int tool_pixel(struct ed *e, int x, int y, int v) {
+	return paint_plot(e, x, y, v);
+}
+
+int ed_pixel(struct ed *e, int x, int y, int v) {
+	struct doc *d = e->doc;
+
+	if (e->down || x < 0 || y < 0 || x >= d->w || y >= d->h ||
+	    !doc_editable(d, e->layer))
+		return -2;
+	return tool_once(e, tool_pixel, x, y, v);
 }
 
 static int tool_replace(struct ed *e, int from, int to, int unused) {
