@@ -24,11 +24,11 @@ TARGET ?= tessel
 EXE ?=
 
 ifeq ($(OUT),frost)
-TUNDRA_LIBS = -ltundra-toa
+TUNDRA_LIBS = -ltundra-toa -ltundra-conf
 TOA_DEV ?= $(wildcard ../tundra-libtoa)
 CONF_DEV ?= $(wildcard ../tundra-libconf)
 DEV_BUILDS  = $(foreach d,$(TOA_DEV) $(CONF_DEV),$(abspath $(d))/build)
-TUNDRA_INC += $(foreach d,$(TOA_DEV),-I$(d)/include)
+TUNDRA_INC += $(foreach d,$(TOA_DEV) $(CONF_DEV),-I$(d)/include)
 TUNDRA_LIBS := $(DEV_BUILDS:%=-L%) $(DEV_BUILDS:%=-Wl,-rpath-link,%) \
                $(TUNDRA_LIBS)
 empty :=
@@ -39,7 +39,7 @@ TOA_SRC ?= $(DEPS)/tundra-libtoa-$(TOA_VERSION)
 CONF_SRC ?= $(DEPS)/tundra-libconf-$(CONF_VERSION)
 WUFFS_SRC ?= $(DEPS)/wuffs-$(WUFFS_VERSION)
 FETCHED = $(filter $(DEPS)/%,$(TOA_SRC) $(CONF_SRC) $(WUFFS_SRC))
-TUNDRA_INC += -I$(TOA_SRC)/include
+TUNDRA_INC += -I$(TOA_SRC)/include -I$(CONF_SRC)/include
 LIB_INC  = -I$(TOA_SRC)/include -I$(TOA_SRC)/src -I$(CONF_SRC)/include \
            -isystem $(WUFFS_SRC)
 LIB_DEFS = -D_GNU_SOURCE -DTTOA_VERSION=\"$(TOA_VERSION)\" \
