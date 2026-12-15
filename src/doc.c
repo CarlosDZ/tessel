@@ -40,7 +40,7 @@ int doc_label_ok(const char *s) {
 	return i >= 1 && i <= DOC_LABEL;
 }
 
-static int doc_name_ok(const char *s) {
+int doc_name_ok(const char *s) {
 	size_t i;
 
 	for (i = 0; s[i]; i++)
@@ -82,7 +82,7 @@ int doc_alloc(struct doc **out, int w, int h, int nlayers, int nframes) {
 	d->rows = (h + 7) / 8;
 	d->ncells = d->cols * d->rows;
 	d->nlayers = d->cap_layers = nlayers;
-	d->nframes = nframes;
+	d->nframes = d->cap_frames = nframes;
 	d->hist.max = DOC_HISTORY;
 	cells = (size_t)nframes * (size_t)d->ncells;
 	slots = (size_t)nframes * (size_t)nlayers;
@@ -157,8 +157,6 @@ void doc_free(struct doc *d) {
 	if (d->frames)
 		for (int i = 0; i < d->nframes; i++)
 			free(d->frames[i].pal);
-	for (int i = 0; i < d->nramps; i++)
-		free(d->ramps[i].entries);
 	for (int i = 0; i < d->nrefs; i++)
 		free(d->refs[i]);
 	free(d->refs);
@@ -408,7 +406,7 @@ int doc_put_tile(struct doc *d, int f, int l, int cell, const uint8_t *px) {
 }
 
 int doc_reserve_layers(struct doc *d, int n) {
-	size_t slots = (size_t)d->nframes * (size_t)d->nlayers;
+	size_t slots = (size_t)d->cap_frames * (size_t)d->cap_layers;
 	struct doc_layer *layers;
 	struct tile ***cel;
 	int cap = d->cap_layers;
@@ -422,11 +420,11 @@ int doc_reserve_layers(struct doc *d, int n) {
 	if (!(layers = realloc(d->layers, (size_t)cap * sizeof(*layers))))
 		return -1;
 	d->layers = layers;
-	if (!(cel =
-	          realloc(d->cel, (size_t)d->nframes * (size_t)cap * sizeof(*cel))))
+	if (!(cel = realloc(d->cel,
+	                    (size_t)d->cap_frames * (size_t)cap * sizeof(*cel))))
 		return -1;
 	memset(cel + slots, 0,
-	       ((size_t)d->nframes * (size_t)cap - slots) * sizeof(*cel));
+	       ((size_t)d->cap_frames * (size_t)cap - slots) * sizeof(*cel));
 	d->cel = cel;
 	d->cap_layers = cap;
 	return 0;
@@ -510,16 +508,6 @@ static struct stash *stash_new(const struct doc *d) {
 }
 
 static int doc_idle(const struct doc *d) { return d->act == NULL; }
-
-static int doc_step(struct doc *d, int kind, int a, int b, void *p, void *q) {
-	if (doc_begin(d) < 0)
-		return -1;
-	if (act_op(d, kind, a, b, p, q) < 0) {
-		doc_cancel(d);
-		return -1;
-	}
-	return doc_end(d);
-}
 
 static int doc_layer_in(struct doc *d, int at, struct stash *s) {
 	if (doc_reserve_layers(d, d->nlayers + 1) < 0) {
@@ -748,10 +736,27 @@ void snap_unref(struct snap *s) {
 	free(s);
 }
 
+struct mask *mask_new(int w, int h) {
+	struct mask *m = calloc(1, sizeof(*m) + (size_t)w * (size_t)h);
+
+	if (!m)
+		return NULL;
+	m->refs = 1;
+	m->w = w;
+	m->h = h;
+	return m;
+}
+
+void mask_unref(struct mask *m) {
+	if (m && !--m->refs)
+		free(m);
+}
+
 void flt_unref(struct flt *f) {
 	if (!f || --f->refs)
 		return;
 	snap_unref(f->base);
+	mask_unref(f->srcmask);
 	free(f);
 }
 
@@ -759,11 +764,21 @@ void sel_copy(struct doc_sel *dst, const struct doc_sel *src) {
 	*dst = *src;
 	if (dst->flt)
 		dst->flt->refs++;
+	if (dst->mask)
+		dst->mask->refs++;
 }
 
 void sel_clear(struct doc_sel *s) {
 	flt_unref(s->flt);
+	mask_unref(s->mask);
 	memset(s, 0, sizeof(*s));
+}
+
+int doc_sel_has(const struct doc_sel *s, int x, int y) {
+	int lx = x - s->r.x, ly = y - s->r.y;
+
+	return s->on && lx >= 0 && ly >= 0 && lx < s->r.w && ly < s->r.h &&
+	       (!s->mask || s->mask->m[ly * s->r.w + lx]);
 }
 
 int doc_sel_set(struct doc *d, const struct doc_sel *s) {
@@ -771,8 +786,9 @@ int doc_sel_set(struct doc *d, const struct doc_sel *s) {
 
 	if (!d->act)
 		return -2;
-	if (d->sel.on == s->on && d->sel.flt == s->flt &&
-	    !memcmp(&d->sel.r, &s->r, sizeof(s->r)))
+	if (d->sel.on == s->on && d->sel.flt == s->flt && d->sel.mask == s->mask &&
+	    d->sel.r.x == s->r.x && d->sel.r.y == s->r.y && d->sel.r.w == s->r.w &&
+	    d->sel.r.h == s->r.h)
 		return 0;
 	old = malloc(sizeof(*old));
 	new = malloc(sizeof(*new));

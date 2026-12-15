@@ -65,9 +65,40 @@ void paint_end(struct ed *e) {
 		free(e->tg[i].m);
 	free(e->tg);
 	free(e->tg_of);
+	free(e->touched);
+	free(e->jr[0].e);
+	free(e->jr[1].e);
 	e->tg = NULL;
 	e->tg_of = NULL;
+	e->touched = NULL;
+	memset(e->jr, 0, sizeof(e->jr));
 	e->ntg = e->cap_tg = 0;
+	e->pp = e->jrec = 0;
+}
+
+static int paint_put(struct ed *e, int f, int x, int y, int v) {
+	struct doc *d = e->doc;
+	int old = doc_get(d, f, e->layer, x, y);
+
+	if (e->touched && f == e->frame)
+		e->touched[(size_t)y * (size_t)d->w + (size_t)x] = 1;
+	if (old == v)
+		return 0;
+	if (e->jrec) {
+		struct journal *j = &e->jr[e->jcur];
+
+		if (j->n == j->cap) {
+			int cap = j->cap ? j->cap * 2 : 16;
+			struct jentry *n = realloc(j->e, (size_t)cap * sizeof(*n));
+
+			if (!n)
+				return -1;
+			j->e = n;
+			j->cap = cap;
+		}
+		j->e[j->n++] = (struct jentry){f, x, y, old};
+	}
+	return doc_put(d, f, e->layer, x, y, v);
 }
 
 int paint_plot(struct ed *e, int x, int y, int v) {
@@ -78,40 +109,70 @@ int paint_plot(struct ed *e, int x, int y, int v) {
 	if (x < 0 || y < 0 || x >= d->w || y >= d->h || !sel_inside(d, x, y))
 		return 0;
 	if (!e->tilemode)
-		return doc_put(d, e->frame, e->layer, x, y, v);
+		return paint_put(e, e->frame, x, y, v);
 	if (paint_group(e, e->frame, y / 8 * d->cols + x / 8, &g_at) < 0)
 		return -1;
 	if (g_at < 0)
-		return doc_put(d, e->frame, e->layer, x, y, v);
+		return paint_put(e, e->frame, x, y, v);
 	g = &e->tg[g_at];
 	for (int k = 0; k < g->n; k++) {
 		const struct tmember *m = &g->m[k];
 		int lx = m->r & 1 ? 7 - x % 8 : x % 8;
 		int ly = m->r & 2 ? 7 - y % 8 : y % 8;
 
-		if (doc_put(d, m->frame, e->layer, m->cell % d->cols * 8 + lx,
-		            m->cell / d->cols * 8 + ly, v) < 0)
+		if (paint_put(e, m->frame, m->cell % d->cols * 8 + lx,
+		              m->cell / d->cols * 8 + ly, v) < 0)
 			return -1;
 	}
 	return 0;
 }
 
-int paint_stamp(struct ed *e, int x, int y, int v) {
-	int n = e->size, o = (n - 1) / 2;
+static int paint_dither_on(const struct ed *e, int x, int y) {
+	static const uint8_t bayer2[4] = {0, 2, 3, 1};
+	static const uint8_t bayer4[16] = {0, 8,  2, 10, 12, 4, 14, 6,
+	                                   3, 11, 1, 9,  15, 7, 13, 5};
+	int n = e->pattern == 2 ? 2 : 4;
+	int level = (n * n * e->dots + 15) / 16;
 
-	for (int j = 0; j < n; j++)
-		for (int i = 0; i < n; i++) {
-			int dx = 2 * i - (n - 1), dy = 2 * j - (n - 1);
+	if (n == 2)
+		return bayer2[y % 2 * 2 + x % 2] < level;
+	return bayer4[y % 4 * 4 + x % 4] < level;
+}
 
-			if (e->round && n > 2 && dx * dx + dy * dy >= n * n - 1)
-				continue;
-			if (paint_plot(e, x - o + i, y - o + j, v) < 0)
+static int paint_ink(struct ed *e, int x, int y, int v) {
+	struct doc *d = e->doc;
+
+	if (x < 0 || y < 0 || x >= d->w || y >= d->h)
+		return 0;
+	if (e->tool == TOOL_DITHER && !paint_dither_on(e, x, y)) {
+		v = e->alt;
+	} else if (e->tool == TOOL_SHADE) {
+		int k;
+
+		if (e->touched[(size_t)y * (size_t)d->w + (size_t)x])
+			return 0;
+		k = doc_ramp_find(d, e->ramp, doc_get(d, e->frame, e->layer, x, y));
+		if (k < 0 || k + e->shade < 0 || k + e->shade >= d->ramps[e->ramp].n)
+			return 0;
+		v = d->ramps[e->ramp].entries[k + e->shade];
+	}
+	return paint_plot(e, x, y, v);
+}
+
+int paint_point(struct ed *e, int x, int y, int v) {
+	int xs[2] = {x, e->sym_x2 - 1 - x}, ys[2] = {y, e->sym_y2 - 1 - y};
+	int nx = e->sym & SYM_X && xs[1] != x ? 2 : 1;
+	int ny = e->sym & SYM_Y && ys[1] != y ? 2 : 1;
+
+	for (int j = 0; j < ny; j++)
+		for (int i = 0; i < nx; i++)
+			if (paint_ink(e, xs[i], ys[j], v) < 0)
 				return -1;
-		}
 	return 0;
 }
 
-int paint_line(struct ed *e, int x0, int y0, int x1, int y1, int v, int skip) {
+static int paint_walk(struct ed *e, int x0, int y0, int x1, int y1, int v,
+                      int skip, int (*fn)(struct ed *, int, int, int)) {
 	int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
 	int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
 	int err = dx + dy;
@@ -119,7 +180,7 @@ int paint_line(struct ed *e, int x0, int y0, int x1, int y1, int v, int skip) {
 	for (;;) {
 		int e2;
 
-		if (!skip && paint_stamp(e, x0, y0, v) < 0)
+		if (!skip && fn(e, x0, y0, v) < 0)
 			return -1;
 		skip = 0;
 		if (x0 == x1 && y0 == y1)
@@ -134,6 +195,88 @@ int paint_line(struct ed *e, int x0, int y0, int x1, int y1, int v, int skip) {
 			y0 += sy;
 		}
 	}
+}
+
+static int paint_div(int a, int b) {
+	return a >= 0 ? (2 * a + b) / (2 * b) : -((-2 * a + b) / (2 * b));
+}
+
+static int paint_nib(struct ed *e, int x, int y, int v, int n) {
+	int vx = e->nib_x, vy = e->nib_y, m = n - 1, o = m / 2, ex, ey, x0, y0;
+
+	if (abs(vx) >= abs(vy)) {
+		ex = vx < 0 ? -m : m;
+		ey = paint_div(m * vy, abs(vx));
+	} else {
+		ey = vy < 0 ? -m : m;
+		ex = paint_div(m * vx, abs(vy));
+	}
+	x0 = x - paint_div(ex * o, m);
+	y0 = y - paint_div(ey * o, m);
+	return paint_walk(e, x0, y0, x0 + ex, y0 + ey, v, 0, paint_point);
+}
+
+int paint_stamp(struct ed *e, int x, int y, int v) {
+	int n = e->dab < 1 ? 1 : e->dab, o = (n - 1) / 2;
+
+	if (e->brush == BRUSH_FLAT && n > 1)
+		return paint_nib(e, x, y, v, n);
+	for (int j = 0; j < n; j++)
+		for (int i = 0; i < n; i++) {
+			int dx = 2 * i - (n - 1), dy = 2 * j - (n - 1);
+
+			if (e->brush == BRUSH_ROUND && n > 2 &&
+			    dx * dx + dy * dy >= n * n - 1)
+				continue;
+			if (paint_point(e, x - o + i, y - o + j, v) < 0)
+				return -1;
+		}
+	return 0;
+}
+
+static int paint_restore(struct ed *e, const struct journal *j) {
+	struct doc *d = e->doc;
+
+	for (int i = j->n - 1; i >= 0; i--) {
+		const struct jentry *p = &j->e[i];
+
+		if (doc_put(d, p->frame, e->layer, p->x, p->y, p->old) < 0)
+			return -1;
+		if (e->touched && p->frame == e->frame)
+			e->touched[(size_t)p->y * (size_t)d->w + (size_t)p->x] = 0;
+	}
+	return 0;
+}
+
+int paint_dab(struct ed *e, int x, int y, int v) {
+	int rc;
+
+	if (!e->pp)
+		return paint_stamp(e, x, y, v);
+	if (e->pp_n == 2 &&
+	    abs(e->pp_ax - e->pp_bx) + abs(e->pp_ay - e->pp_by) == 1 &&
+	    abs(x - e->pp_bx) + abs(y - e->pp_by) == 1 && x != e->pp_ax &&
+	    y != e->pp_ay) {
+		if (paint_restore(e, &e->jr[e->jcur]) < 0)
+			return -1;
+	} else {
+		e->pp_ax = e->pp_bx;
+		e->pp_ay = e->pp_by;
+		if (e->pp_n < 2)
+			e->pp_n++;
+	}
+	e->pp_bx = x;
+	e->pp_by = y;
+	e->jcur ^= 1;
+	e->jr[e->jcur].n = 0;
+	e->jrec = 1;
+	rc = paint_stamp(e, x, y, v);
+	e->jrec = 0;
+	return rc;
+}
+
+int paint_line(struct ed *e, int x0, int y0, int x1, int y1, int v, int skip) {
+	return paint_walk(e, x0, y0, x1, y1, v, skip, paint_dab);
 }
 
 int paint_rect(struct ed *e, int x0, int y0, int x1, int y1, int v) {
@@ -152,7 +295,7 @@ int paint_rect(struct ed *e, int x0, int y0, int x1, int y1, int v) {
 	if (e->filled) {
 		for (int y = y0; y <= y1; y++)
 			for (int x = x0; x <= x1; x++)
-				if (paint_plot(e, x, y, v) < 0)
+				if (paint_point(e, x, y, v) < 0)
 					return -1;
 		return 0;
 	}
@@ -241,7 +384,7 @@ int paint_ellipse(struct ed *e, int x0, int y0, int x1, int y1, int v) {
 	if (o.minx) {
 		for (int r = 0; r < o.rows && !o.failed; r++)
 			for (int x = o.minx[r]; x <= o.maxx[r]; x++)
-				if (paint_plot(e, x, o.top + r, v) < 0) {
+				if (paint_point(e, x, o.top + r, v) < 0) {
 					o.failed = 1;
 					break;
 				}
@@ -251,29 +394,24 @@ int paint_ellipse(struct ed *e, int x0, int y0, int x1, int y1, int v) {
 	return o.failed ? -1 : 0;
 }
 
-int paint_fill(struct ed *e, int x, int y, int v) {
+uint8_t *paint_region(struct ed *e, int x, int y, int clip) {
+	static const int step[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 	struct doc *d = e->doc;
-	int target = doc_get(d, e->frame, e->layer, x, y), n = 0;
-	size_t cap = 256, size = (size_t)d->w * (size_t)d->h;
-	uint8_t *seen;
-	int *stack;
+	int target = doc_get(d, e->frame, e->layer, x, y);
+	size_t n = 0, cap = 256;
+	uint8_t *seen = calloc((size_t)d->w * (size_t)d->h, 1);
+	int *stack = malloc(cap * 2 * sizeof(*stack));
 
-	if (x < 0 || y < 0 || x >= d->w || y >= d->h || target == v ||
-	    !sel_inside(d, x, y))
-		return 0;
-	seen = calloc(size, 1);
-	stack = malloc(cap * 2 * sizeof(*stack));
 	if (!seen || !stack) {
 		free(seen);
 		free(stack);
-		return -1;
+		return NULL;
 	}
 	stack[n++] = x;
 	stack[n++] = y;
 	seen[(size_t)y * (size_t)d->w + (size_t)x] = 1;
 	while (n) {
 		int py = stack[--n], px = stack[--n];
-		static const int step[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
 		for (int k = 0; k < 4; k++) {
 			int qx = px + step[k][0], qy = py + step[k][1];
@@ -281,18 +419,18 @@ int paint_fill(struct ed *e, int x, int y, int v) {
 
 			if (qx < 0 || qy < 0 || qx >= d->w || qy >= d->h || seen[i] ||
 			    doc_get(d, e->frame, e->layer, qx, qy) != target ||
-			    !sel_inside(d, qx, qy))
+			    (clip && !sel_inside(d, qx, qy)))
 				continue;
 			seen[i] = 1;
-			if ((size_t)n + 2 > cap * 2) {
-				int *s = realloc(stack, cap * 4 * sizeof(*stack));
+			if (n + 2 > cap * 2) {
+				int *t = realloc(stack, cap * 4 * sizeof(*stack));
 
-				if (!s) {
+				if (!t) {
 					free(seen);
 					free(stack);
-					return -1;
+					return NULL;
 				}
-				stack = s;
+				stack = t;
 				cap *= 2;
 			}
 			stack[n++] = qx;
@@ -300,6 +438,18 @@ int paint_fill(struct ed *e, int x, int y, int v) {
 		}
 	}
 	free(stack);
+	return seen;
+}
+
+int paint_fill(struct ed *e, int x, int y, int v) {
+	struct doc *d = e->doc;
+	uint8_t *seen;
+
+	if (x < 0 || y < 0 || x >= d->w || y >= d->h ||
+	    doc_get(d, e->frame, e->layer, x, y) == v || !sel_inside(d, x, y))
+		return 0;
+	if (!(seen = paint_region(e, x, y, 1)))
+		return -1;
 	for (int qy = 0; qy < d->h; qy++)
 		for (int qx = 0; qx < d->w; qx++)
 			if (seen[(size_t)qy * (size_t)d->w + (size_t)qx] &&

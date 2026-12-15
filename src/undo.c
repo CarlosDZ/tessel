@@ -27,6 +27,10 @@ static void undo_op_free(struct op *o) {
 	case OP_LAYER_OUT:
 		stash_free(o->p);
 		break;
+	case OP_ANIM_IN:
+	case OP_ANIM_OUT:
+		astash_free(o->p);
+		break;
 	case OP_SEL:
 		sel_clear(o->p);
 		sel_clear(o->q);
@@ -186,6 +190,16 @@ static void undo_op(struct doc *d, struct op *o, int forward) {
 		sel_clear(&d->sel);
 		sel_copy(&d->sel, forward ? o->q : o->p);
 		break;
+	case OP_RAMP:
+		doc_ramp_put(d, o->a, forward ? o->p : o->q, forward ? o->q : o->p);
+		break;
+	case OP_ANIM_IN:
+	case OP_ANIM_OUT:
+		if (forward == (o->kind == OP_ANIM_IN))
+			doc_insert_anim(d, o->a, o->p);
+		else
+			doc_remove_anim(d, o->a, o->p);
+		break;
 	}
 }
 
@@ -281,6 +295,16 @@ int doc_revert_to(struct doc *d, size_t mark) {
 }
 
 int doc_revert(struct doc *d) { return doc_revert_to(d, 0); }
+
+int doc_step(struct doc *d, int kind, int a, int b, void *p, void *q) {
+	if (doc_begin(d) < 0)
+		return -1;
+	if (act_op(d, kind, a, b, p, q) < 0) {
+		doc_cancel(d);
+		return -1;
+	}
+	return doc_end(d);
+}
 
 void doc_cancel(struct doc *d) {
 	if (!d->act)

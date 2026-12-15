@@ -42,7 +42,7 @@ struct doc_anim {
 struct doc_ramp {
 	char name[DOC_LABEL + 1];
 	int n;
-	uint8_t *entries;
+	uint8_t entries[TTOAP_PALETTE_MAX];
 };
 
 struct doc_layer {
@@ -56,10 +56,17 @@ struct snap {
 	struct tile *t[];
 };
 
+struct mask {
+	uint32_t refs;
+	int w, h;
+	uint8_t m[];
+};
+
 struct flt {
 	uint32_t refs;
 	int frame, layer;
 	struct rect src;
+	struct mask *srcmask;
 	struct snap *base;
 	int w, h;
 	uint8_t px[];
@@ -68,6 +75,7 @@ struct flt {
 struct doc_sel {
 	int on;
 	struct rect r;
+	struct mask *mask;
 	struct flt *flt;
 };
 
@@ -84,11 +92,11 @@ struct doc {
 	struct doc_color pal[TTOAP_PALETTE_MAX];
 	int nlayers, cap_layers;
 	struct doc_layer *layers;
-	int nframes;
+	int nframes, cap_frames;
 	struct doc_frame *frames;
-	int nanims;
+	int nanims, cap_anims;
 	struct doc_anim *anims;
-	int nramps;
+	int nramps, cap_ramps;
 	struct doc_ramp *ramps;
 	int nrefs;
 	char **refs;
@@ -152,11 +160,24 @@ int doc_layer_flags(struct doc *d, int l, unsigned flags);
 int doc_pal_set(struct doc *d, int entry, const struct doc_color *c);
 int doc_pal_add(struct doc *d, const struct doc_color *c);
 
+int doc_ramp_set(struct doc *d, int i, const struct doc_ramp *r);
+int doc_ramp_del(struct doc *d, int i);
+int doc_ramp_find(const struct doc *d, int i, int v);
+int doc_anim_cycle(struct doc *d, int ramp, int dir, int ms, const char *name);
+
 int doc_sel_set(struct doc *d, const struct doc_sel *s);
 struct flt *flt_new(int w, int h);
 void flt_unref(struct flt *f);
 void snap_unref(struct snap *s);
+struct mask *mask_new(int w, int h);
+void mask_unref(struct mask *m);
+int doc_sel_has(const struct doc_sel *s, int x, int y);
+
+int doc_reserve_frames(struct doc *d, int n);
+int doc_reserve_anims(struct doc *d);
+int doc_reserve_ramps(struct doc *d);
 
 int doc_label_ok(const char *s);
+int doc_name_ok(const char *s);
 
 #endif

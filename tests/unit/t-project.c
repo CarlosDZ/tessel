@@ -1,6 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "anim.c"
 #include "doc.c"
 #include "project.c"
 #include "test.h"
@@ -76,7 +77,8 @@ static struct doc *animated(int w, int h, int nl) {
 	memcpy(d->pal, pal4, sizeof(pal4));
 	for (int l = 0; l < nl; l++)
 		strcpy(d->layers[l].name, names[l]);
-	d->anims = calloc(2, sizeof(*d->anims));
+	if (doc_reserve_anims(d) < 0)
+		abort();
 	d->nanims = 2;
 	d->anims[0] = (struct doc_anim){"blink", 0, 1, 1};
 	d->anims[1] = (struct doc_anim){"walk", 1, 2, 2};
@@ -87,11 +89,11 @@ static struct doc *animated(int w, int h, int nl) {
 	d->frames[2].pal[0] = (struct doc_palchg){1, pal4[3]};
 	d->frames[2].pal[0].color.name[0] = 'b';
 	d->frames[2].pal[1] = (struct doc_palchg){3, pal4[1]};
-	d->ramps = calloc(1, sizeof(*d->ramps));
+	if (doc_reserve_ramps(d) < 0)
+		abort();
 	d->nramps = 1;
 	strcpy(d->ramps[0].name, "Skin");
 	d->ramps[0].n = 3;
-	d->ramps[0].entries = malloc(3);
 	memcpy(d->ramps[0].entries, "\x01\x02\x03", 3);
 	d->refs = calloc(2, sizeof(*d->refs));
 	d->nrefs = 2;

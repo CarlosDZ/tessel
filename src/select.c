@@ -8,7 +8,13 @@ static int select_in(struct rect r, int x, int y) {
 }
 
 int sel_inside(const struct doc *d, int x, int y) {
-	return !d->sel.on || select_in(d->sel.r, x, y);
+	return !d->sel.on || doc_sel_has(&d->sel, x, y);
+}
+
+static int select_src(const struct flt *f, int x, int y) {
+	return select_in(f->src, x, y) &&
+	       (!f->srcmask ||
+	        f->srcmask->m[(y - f->src.y) * f->src.w + (x - f->src.x)]);
 }
 
 static struct rect select_union(struct rect a, struct rect b) {
@@ -52,20 +58,23 @@ int sel_lift(struct ed *e) {
 	f->frame = e->frame;
 	f->layer = e->layer;
 	f->src = r;
+	if ((f->srcmask = d->sel.mask))
+		f->srcmask->refs++;
 	for (int y = 0; y < r.h; y++)
 		for (int x = 0; x < r.w; x++)
-			f->px[y * r.w + x] =
-			    (uint8_t)doc_get(d, e->frame, e->layer, r.x + x, r.y + y);
-	s = (struct doc_sel){1, r, f};
+			if (doc_sel_has(&d->sel, r.x + x, r.y + y))
+				f->px[y * r.w + x] =
+				    (uint8_t)doc_get(d, e->frame, e->layer, r.x + x, r.y + y);
+	s = (struct doc_sel){1, r, d->sel.mask, f};
 	rc = doc_sel_set(d, &s);
 	flt_unref(f);
 	return rc;
 }
 
-int sel_place(struct ed *e, struct flt *f, struct rect r) {
+int sel_place(struct ed *e, struct flt *f, struct rect r, struct mask *m) {
 	struct doc *d = e->doc;
 	struct rect u = select_union(select_union(f->src, d->sel.r), r);
-	struct doc_sel s = {1, r, f};
+	struct doc_sel s = {1, r, m, f};
 
 	for (int y = u.y; y < u.y + u.h; y++)
 		for (int x = u.x; x < u.x + u.w; x++) {
@@ -73,7 +82,7 @@ int sel_place(struct ed *e, struct flt *f, struct rect r) {
 
 			if (x < 0 || y < 0 || x >= d->w || y >= d->h)
 				continue;
-			v = select_in(f->src, x, y) ? 0 : select_base(d, f->base, x, y);
+			v = select_src(f, x, y) ? 0 : select_base(d, f->base, x, y);
 			if (select_in(r, x, y) && f->px[(y - r.y) * f->w + (x - r.x)])
 				v = f->px[(y - r.y) * f->w + (x - r.x)];
 			if (doc_put(d, f->frame, f->layer, x, y, v) < 0)
@@ -94,7 +103,7 @@ static int select_step_end(struct doc *d, int rc) {
 
 int ed_drop(struct ed *e) {
 	struct doc *d = e->doc;
-	struct doc_sel s = {1, d->sel.r, NULL};
+	struct doc_sel s = {1, d->sel.r, d->sel.mask, NULL};
 
 	if (!d->sel.flt)
 		return 0;
@@ -105,7 +114,7 @@ int ed_drop(struct ed *e) {
 
 int ed_select_all(struct ed *e) {
 	struct doc *d = e->doc;
-	struct doc_sel s = {1, {0, 0, d->w, d->h}, NULL};
+	struct doc_sel s = {1, {0, 0, d->w, d->h}, NULL, NULL};
 
 	if (doc_begin(d) < 0)
 		return -1;
@@ -114,7 +123,7 @@ int ed_select_all(struct ed *e) {
 
 int ed_select_none(struct ed *e) {
 	struct doc *d = e->doc;
-	struct doc_sel s = {0, {0, 0, 0, 0}, NULL};
+	struct doc_sel s = {0, {0, 0, 0, 0}, NULL, NULL};
 
 	if (doc_begin(d) < 0)
 		return -1;
@@ -134,7 +143,7 @@ static int select_lifted(struct ed *e) {
 
 int ed_clear(struct ed *e) {
 	struct doc *d = e->doc;
-	struct doc_sel s = {1, d->sel.r, NULL};
+	struct doc_sel s = {1, d->sel.r, d->sel.mask, NULL};
 	struct flt *f;
 	int rc = 0;
 
@@ -151,16 +160,41 @@ int ed_clear(struct ed *e) {
 	f->frame = d->sel.flt->frame;
 	f->layer = d->sel.flt->layer;
 	f->src = d->sel.flt->src;
-	rc = sel_place(e, f, d->sel.r);
+	if ((f->srcmask = d->sel.flt->srcmask))
+		f->srcmask->refs++;
+	rc = sel_place(e, f, d->sel.r, d->sel.mask);
 	flt_unref(f);
 	if (rc == 0)
 		rc = doc_sel_set(d, &s);
 	return select_step_end(d, rc);
 }
 
+static void select_from(int kind, int w, int h, int x, int y, int *sx,
+                        int *sy) {
+	*sx = x;
+	*sy = y;
+	switch (kind) {
+	case 0:
+		*sx = w - 1 - x;
+		break;
+	case 1:
+		*sy = h - 1 - y;
+		break;
+	case 2:
+		*sx = y;
+		*sy = h - 1 - x;
+		break;
+	case 3:
+		*sx = w - 1 - y;
+		*sy = x;
+		break;
+	}
+}
+
 static int select_transform(struct ed *e, int kind) {
 	struct doc *d = e->doc;
 	struct flt *o, *f;
+	struct mask *m = NULL;
 	struct rect r;
 	int rc;
 
@@ -176,37 +210,30 @@ static int select_transform(struct ed *e, int kind) {
 		r = (struct rect){r.x + (r.w - r.h) / 2, r.y + (r.h - r.w) / 2, r.h,
 		                  r.w};
 	}
-	if (!(f = flt_new(r.w, r.h)))
+	if (!(f = flt_new(r.w, r.h)) ||
+	    (d->sel.mask && !(m = mask_new(r.w, r.h)))) {
+		flt_unref(f);
 		return select_step_end(d, -1);
+	}
 	f->base = o->base;
 	f->base->refs++;
 	f->frame = o->frame;
 	f->layer = o->layer;
 	f->src = o->src;
+	if ((f->srcmask = o->srcmask))
+		f->srcmask->refs++;
 	for (int y = 0; y < f->h; y++)
 		for (int x = 0; x < f->w; x++) {
-			int sx = x, sy = y;
+			int sx, sy;
 
-			switch (kind) {
-			case 0:
-				sx = o->w - 1 - x;
-				break;
-			case 1:
-				sy = o->h - 1 - y;
-				break;
-			case 2:
-				sx = y;
-				sy = o->h - 1 - x;
-				break;
-			case 3:
-				sx = o->w - 1 - y;
-				sy = x;
-				break;
-			}
+			select_from(kind, o->w, o->h, x, y, &sx, &sy);
 			f->px[y * f->w + x] = o->px[sy * o->w + sx];
+			if (m)
+				m->m[y * f->w + x] = d->sel.mask->m[sy * o->w + sx];
 		}
-	rc = sel_place(e, f, r);
+	rc = sel_place(e, f, r, m);
 	flt_unref(f);
+	mask_unref(m);
 	return select_step_end(d, rc);
 }
 

@@ -51,7 +51,7 @@ static int project_meta_in(struct doc *d, const struct ttoap *p) {
 			project_color_in(&df->pal[i].color, &c->color, p->names);
 		}
 	}
-	if (p->nanims && !(d->anims = calloc((size_t)p->nanims, sizeof(*d->anims))))
+	if (p->nanims && doc_reserve_anims(d) < 0)
 		return -1;
 	d->nanims = p->nanims;
 	for (int a = 0; a < p->nanims; a++) {
@@ -61,7 +61,7 @@ static int project_meta_in(struct doc *d, const struct ttoap *p) {
 		d->anims[a].first = p->anims[a].first;
 		d->anims[a].n = p->anims[a].nframes;
 	}
-	if (p->nramps && !(d->ramps = calloc((size_t)p->nramps, sizeof(*d->ramps))))
+	if (p->nramps && doc_reserve_ramps(d) < 0)
 		return -1;
 	d->nramps = p->nramps;
 	for (int r = 0; r < p->nramps; r++) {
@@ -70,8 +70,6 @@ static int project_meta_in(struct doc *d, const struct ttoap *p) {
 		snprintf(d->ramps[r].name, sizeof(d->ramps[r].name), "%s",
 		         p->text + rp->name);
 		d->ramps[r].n = (int)rp->n;
-		if (!(d->ramps[r].entries = malloc(rp->n)))
-			return -1;
 		memcpy(d->ramps[r].entries, p->ramp_entries + rp->first, rp->n);
 	}
 	if (p->nrefs && !(d->refs = calloc((size_t)p->nrefs, sizeof(*d->refs))))

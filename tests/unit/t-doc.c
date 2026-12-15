@@ -1,6 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "anim.c"
 #include "doc.c"
 #include "test.h"
 #include "tile.c"

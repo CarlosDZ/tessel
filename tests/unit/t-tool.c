@@ -1,23 +1,17 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "anim.c"
 #include "doc.c"
 #include "paint.c"
+#include "project.c"
 #include "select.c"
 #include "test.h"
 #include "tile.c"
 #include "tool.c"
 #include "undo.c"
 
-#define W 16
-#define H 8
-
-static struct doc_color pal4[4] = {
-    {{TTOA_FIXED, 0, 0, 0, 0, 0, 0}, ""},
-    {{TTOA_FIXED, 255, 255, 0, 0, 0, 0}, ""},
-    {{TTOA_FIXED, 255, 0, 255, 0, 0, 0}, ""},
-    {{TTOA_FIXED, 255, 0, 0, 255, 0, 0}, ""},
-};
+#include "canvas.h"
 
 struct tcase {
 	const char *desc;
@@ -363,71 +357,6 @@ static const struct tcase cases[] = {
       "................", "................"}},
 };
 
-static struct doc *setup(const char *const *rows) {
-	struct doc *d;
-
-	if (doc_new(&d, W, H, pal4, 4, "Line") < 0)
-		abort();
-	doc_begin(d);
-	for (int y = 0; y < H && rows[y]; y++)
-		for (int x = 0; x < W; x++)
-			if (rows[y][x] != '.')
-				doc_put(d, 0, 0, x, y, rows[y][x] - '0');
-	doc_end(d);
-	doc_flush(d);
-	return d;
-}
-
-static void play(struct ed *e, const char *events) {
-	const char *p = events;
-
-	while (*p) {
-		struct ev ev = {0};
-		char kind = *p++;
-
-		ev.kind = kind == 'd'   ? EV_DOWN
-		          : kind == 'm' ? EV_MOVE
-		          : kind == 'u' ? EV_UP
-		                        : EV_CANCEL;
-		if (*p == 'r') {
-			ev.button = 1;
-			p++;
-		}
-		if (*p == '!') {
-			ev.mods = MOD_SHIFT;
-			p++;
-		}
-		ev.x = (int)strtol(p, (char **)&p, 10);
-		p++;
-		ev.y = (int)strtol(p, (char **)&p, 10);
-		while (*p == ' ')
-			p++;
-		ed_event(e, &ev);
-	}
-}
-
-static int matches(const struct doc *d, const char *const *rows, int print) {
-	int ok = 1;
-
-	for (int y = 0; y < H; y++)
-		for (int x = 0; x < W; x++) {
-			int want = rows[y] && rows[y][x] != '.' ? rows[y][x] - '0' : 0;
-
-			ok &= doc_get(d, 0, 0, x, y) == want;
-		}
-	if (!ok && print)
-		for (int y = 0; y < H; y++) {
-			printf("#   ");
-			for (int x = 0; x < W; x++) {
-				int v = doc_get(d, 0, 0, x, y);
-
-				putchar(v ? '0' + v : '.');
-			}
-			printf("   %s\n", rows[y] ? rows[y] : "");
-		}
-	return ok;
-}
-
 static void test_table(void) {
 	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
 		const struct tcase *c = &cases[i];
@@ -438,7 +367,7 @@ static void test_table(void) {
 		ed_init(&e, d);
 		e.tool = c->tool;
 		e.size = c->size;
-		e.round = c->round;
+		e.brush = c->round ? BRUSH_ROUND : BRUSH_SQUARE;
 		e.filled = c->filled;
 		e.tilemode = c->tilemode;
 		e.color[0] = 1;
@@ -568,6 +497,85 @@ static void test_selection(void) {
 	doc_free(d);
 }
 
+static void test_wand(void) {
+	static const char *const rows[H] = {"11.1..33........", "1.31..3.........",
+	                                    "1111............", 0};
+	static const char *const painted[H] = {
+	    "11.1..33........", "2.32..3.........", "1111............", 0};
+	static const char *const moved[H] = {"......33........", "..3...3.........",
+	                                     "................", "................",
+	                                     "....11.1........", "....1..1........",
+	                                     "....1111........", 0};
+	static const char *const flipped[H] = {
+	    "......33........", "..3...3.........",
+	    "................", "................",
+	    "....1.11........", "....1..1........",
+	    "....1111........", 0};
+	static const char *const cleared[H] = {"......33........",
+	                                       "..3...3.........", 0};
+	static const char *const turned[H] = {
+	    "111...33........", "1.1...3.........", "1...............",
+	    "111.............", 0};
+	static const char mask[] = "110110011111";
+	static const char turn[] = "111101100111";
+	struct doc *d = setup(rows);
+	struct ed e;
+	int ok = 1;
+
+	ed_init(&e, d);
+	e.color[1] = 2;
+	e.tool = TOOL_WAND;
+	play(&e, "d0,0 u0,0");
+	ok = d->sel.on && d->sel.r.x == 0 && d->sel.r.y == 0 && d->sel.r.w == 4 &&
+	     d->sel.r.h == 3 && d->sel.mask;
+	for (int i = 0; ok && i < 12; i++)
+		ok &= d->sel.mask->m[i] == mask[i] - '0';
+	CHECK(ok, "the wand selects the touching pixels of one color");
+	CHECK(d->hist.n == 2 && !e.down, "in one step");
+	e.tool = TOOL_PENCIL;
+	play(&e, "dr0,1 mr6,1 ur6,1");
+	CHECK(matches(d, painted, 1), "painting stays inside its shape");
+	ed_undo(&e);
+	e.tool = TOOL_SELECT;
+	play(&e, "d2,1 u2,1");
+	CHECK(!d->sel.on, "a click on a hole of the shape is outside it");
+	e.tool = TOOL_WAND;
+	play(&e, "d0,0 u0,0");
+	e.tool = TOOL_SELECT;
+	play(&e, "d3,2 m7,6 u7,6");
+	CHECK(matches(d, moved, 1) && d->sel.r.x == 4 && d->sel.r.y == 4,
+	      "moving it carries only the shape");
+	CHECK(ed_flip(&e, 0) == 0 && matches(d, flipped, 1),
+	      "a flip mirrors the shape");
+	CHECK(ed_clear(&e) == 0 && matches(d, cleared, 1),
+	      "clearing it empties only the shape");
+	CHECK(ed_undo(&e) == 1 && matches(d, flipped, 1), "undo the clear");
+	e.tool = TOOL_WAND;
+	play(&e, "d!6,0 u!6,0");
+	CHECK(d->sel.r.x == 4 && d->sel.r.y == 0 && d->sel.r.w == 4 &&
+	          d->sel.r.h == 7 && !d->sel.flt && doc_sel_has(&d->sel, 6, 0) &&
+	          doc_sel_has(&d->sel, 4, 4) && !doc_sel_has(&d->sel, 5, 4) &&
+	          !doc_sel_has(&d->sel, 4, 1),
+	      "shift adds to the selection");
+	play(&e, "d10,5 u10,5");
+	CHECK(doc_sel_has(&d->sel, 10, 5) && doc_sel_has(&d->sel, 5, 4) &&
+	          !doc_sel_has(&d->sel, 6, 0),
+	      "on an empty pixel it takes the empty area");
+	play(&e, "d20,5 u20,5");
+	CHECK(!d->sel.on, "outside the drawing it drops the selection");
+	for (int i = 0; i < 5; i++)
+		ed_undo(&e);
+	CHECK(matches(d, rows, 1) && d->sel.mask, "undo back to the start");
+	play(&e, "d0,0 u0,0");
+	ok = ed_rotate(&e, 1) == 0 && matches(d, turned, 1) && d->sel.r.x == 0 &&
+	     d->sel.r.y == 0 && d->sel.r.w == 3 && d->sel.r.h == 4 && d->sel.mask;
+	for (int i = 0; ok && i < 12; i++)
+		ok &= d->sel.mask->m[i] == turn[i] - '0';
+	CHECK(ok, "a turn turns the shape and its pixels");
+	ed_free(&e);
+	doc_free(d);
+}
+
 static void test_tilemode_frames(void) {
 	struct doc *d;
 	struct ed e;
@@ -611,8 +619,8 @@ static void test_ellipses(void) {
 				e.tool = TOOL_ELLIPSE;
 				e.filled = fill;
 				{
-					struct ev dn = {EV_DOWN, 2, 2, 0, 0};
-					struct ev up = {EV_UP, 2 + a, 2 + b, 0, 0};
+					struct ev dn = {.kind = EV_DOWN, .x = 2, .y = 2};
+					struct ev up = {.kind = EV_UP, .x = 2 + a, .y = 2 + b};
 
 					ed_event(&e, &dn);
 					ed_event(&e, &up);
@@ -641,93 +649,120 @@ static void test_ellipses(void) {
 	CHECK(ok, "ellipses up to 12x12 fill their box and are symmetric");
 }
 
-static int brute_ok(const struct doc *d) {
-	static uint8_t seen[4 * 64][64];
-	int n = 0;
-
-	for (int f = 0; f < d->nframes; f++)
-		for (int cell = 0; cell < d->ncells; cell++) {
-			uint8_t t[64] = {0}, v[4][64];
-			int best = 0, any = 0, dup = 0;
-
-			for (int p = 0; p < 64; p++) {
-				int x = cell % d->cols * 8 + p % 8,
-				    y = cell / d->cols * 8 + p / 8;
-
-				for (int l = 0; l < d->nlayers && !t[p]; l++)
-					if (!(d->layers[l].flags & DOC_HIDDEN))
-						t[p] = (uint8_t)doc_get(d, f, l, x, y);
-				if (x < d->w && y < d->h && doc_pixel(d, f, x, y) != t[p])
-					return 0;
-				any |= t[p];
-			}
-			if (!any)
-				continue;
-			for (int k = 0; k < 4; k++) {
-				tile_orient(t, k, v[k]);
-				if (memcmp(v[k], v[best], 64) < 0)
-					best = k;
-			}
-			for (int i = 0; i < n && !dup; i++)
-				dup = !memcmp(seen[i], v[best], 64);
-			if (!dup)
-				memcpy(seen[n++], v[best], 64);
-		}
-	return n == doc_tiles(d);
-}
-
 struct state {
-	uint8_t px[2][2][H][W];
+	void *buf;
+	size_t len;
 	struct doc_sel sel;
+	int frame, layer;
 };
 
-static void grab(const struct doc *d, struct state *s) {
-	memset(s, 0, sizeof(*s));
-	for (int f = 0; f < 2; f++)
-		for (int l = 0; l < 2; l++)
-			for (int y = 0; y < H; y++)
-				for (int x = 0; x < W; x++)
-					s->px[f][l][y][x] = (uint8_t)doc_get(d, f, l, x, y);
+static int grab(struct doc *d, const struct ed *e, struct state *s) {
+	char err[DOC_ERR];
+
 	s->sel = d->sel;
+	s->frame = e->frame;
+	s->layer = e->layer;
+	return project_save(d, &s->buf, &s->len, err);
 }
 
-static void test_random(void) {
-	struct doc *d;
-	struct ed e;
-	int ok = 1, step;
+static int same(const struct state *a, const struct state *b) {
+	return a->len == b->len && !memcmp(a->buf, b->buf, a->len) &&
+	       a->sel.on == b->sel.on && a->sel.mask == b->sel.mask &&
+	       a->sel.flt == b->sel.flt && a->sel.r.x == b->sel.r.x &&
+	       a->sel.r.y == b->sel.r.y && a->sel.r.w == b->sel.r.w &&
+	       a->sel.r.h == b->sel.r.h;
+}
 
-	if (doc_alloc(&d, W, H, 2, 2) < 0)
+static struct doc *random_doc(void) {
+	static const struct doc_ramp ramps[2] = {{"Warm", 3, {1, 2, 3}},
+	                                         {"Odd", 2, {3, 1}}};
+	struct doc *d;
+
+	if (doc_alloc(&d, W, H, 2, 2) < 0 || doc_reserve_anims(d) < 0 ||
+	    doc_reserve_ramps(d) < 0)
 		abort();
 	d->npal = 4;
 	memcpy(d->pal, pal4, sizeof(pal4));
 	strcpy(d->layers[0].name, "Top");
 	strcpy(d->layers[1].name, "Back");
+	d->frames[1].duration = 100;
+	d->anims[0] = (struct doc_anim){"a", 1, 1, 1};
+	d->nanims = 1;
+	memcpy(d->ramps, ramps, sizeof(ramps));
+	d->nramps = 2;
+	return d;
+}
+
+static void random_stroke(struct ed *e) {
+	struct ev ev = {.kind = EV_DOWN,
+	                .x = rand() % (W + 4) - 2,
+	                .y = rand() % (H + 4) - 2,
+	                .button = rand() % 2,
+	                .mods = (unsigned)(rand() % 2),
+	                .axes = (unsigned)(rand() % 4),
+	                .pressure = rand() % 1001,
+	                .tilt_x = rand() % 121 - 60,
+	                .tilt_y = rand() % 121 - 60};
+	int moves = rand() % 5;
+
+	e->tool = (enum tool)(rand() % (TOOL_SHADE + 1));
+	e->size = 1 + rand() % 4;
+	e->brush = (enum brush)(rand() % 3);
+	e->angle = rand() % 360;
+	e->filled = rand() % 2;
+	e->tilemode = rand() % 3 == 0;
+	e->pixel_perfect = rand() % 2;
+	e->sym = (unsigned)(rand() % 4);
+	e->sym_x2 = W - 3 + rand() % 7;
+	e->sym_y2 = H - 3 + rand() % 7;
+	e->pattern = rand() % 2 ? 2 : 4;
+	e->density = 1 + rand() % 16;
+	e->ramp = rand() % 3;
+	e->color[0] = rand() % 4;
+	e->color[1] = rand() % 4;
+	ed_event(e, &ev);
+	for (int i = 0; i < moves; i++) {
+		ev.kind = EV_MOVE;
+		ev.x += rand() % 5 - 2;
+		ev.y += rand() % 5 - 2;
+		ev.pressure = rand() % 1001;
+		ed_event(e, &ev);
+	}
+	ev.kind = rand() % 8 ? EV_UP : EV_CANCEL;
+	ed_event(e, &ev);
+}
+
+static void random_ramp(struct doc *d) {
+	struct doc_ramp r = {"R", 1 + rand() % 3, {0}};
+	int used = 0;
+
+	for (int i = 0; i < r.n; i++) {
+		int v;
+
+		do
+			v = 1 + rand() % 3;
+		while (used & 1 << v);
+		used |= 1 << v;
+		r.entries[i] = (uint8_t)v;
+	}
+	if (rand() % 3 == 0 && d->nramps)
+		doc_ramp_del(d, rand() % d->nramps);
+	else
+		doc_ramp_set(d, rand() % (d->nramps + 1), &r);
+}
+
+static void test_random(void) {
+	struct doc *d = random_doc();
+	struct ed e;
+	int ok = 1, step, cycles = 0;
+
 	ed_init(&e, d);
 	srand(3);
 	for (step = 0; step < 3000 && ok; step++) {
-		int r = rand() % 24;
+		int r = rand() % 27;
 
 		if (r < 12) {
-			struct ev ev = {EV_DOWN, rand() % (W + 4) - 2, rand() % (H + 4) - 2,
-			                rand() % 2, (unsigned)(rand() % 2)};
-			int moves = rand() % 4;
-
-			e.tool = (enum tool)(rand() % 9);
-			e.size = 1 + rand() % 4;
-			e.round = rand() % 2;
-			e.filled = rand() % 2;
-			e.tilemode = rand() % 3 == 0;
-			e.color[0] = rand() % 4;
-			e.color[1] = rand() % 4;
-			ed_event(&e, &ev);
-			for (int i = 0; i < moves; i++) {
-				ev.kind = EV_MOVE;
-				ev.x += rand() % 9 - 4;
-				ev.y += rand() % 7 - 3;
-				ed_event(&e, &ev);
-			}
-			ev.kind = rand() % 8 ? EV_UP : EV_CANCEL;
-			ed_event(&e, &ev);
+			random_stroke(&e);
 		} else if (r < 14) {
 			ed_undo(&e);
 		} else if (r < 15) {
@@ -745,29 +780,41 @@ static void test_random(void) {
 		} else if (r < 21) {
 			ed_layer(&e, rand() % 2);
 		} else if (r < 22) {
-			ed_frame(&e, rand() % 2);
+			ed_frame(&e, rand() % d->nframes);
 		} else if (r < 23) {
 			int l = rand() % 2;
 
 			doc_layer_flags(d, l,
 			                d->layers[l].flags ^
 			                    (rand() % 2 ? DOC_HIDDEN : DOC_LOCKED));
+		} else if (r < 24) {
+			char name[16];
+
+			snprintf(name, sizeof(name), "c%d", cycles++);
+			if (d->nframes < 30 && d->nramps)
+				ed_cycle(&e, rand() % d->nramps, rand() % 2 ? 1 : -1,
+				         1 + rand() % 200, name);
+		} else if (r < 26) {
+			random_ramp(d);
 		} else {
 			struct state a, b;
 			int n = 0;
 
-			grab(d, &a);
+			ok &= grab(d, &e, &a) == 0;
 			while (n < 8 && ed_undo(&e) == 1)
 				n++;
 			while (n-- > 0)
 				ed_redo(&e);
-			grab(d, &b);
-			ok &= !memcmp(&a, &b, sizeof(a));
+			ok &= grab(d, &e, &b) == 0 && same(&a, &b);
+			free(a.buf);
+			free(b.buf);
 		}
-		ok &= !e.down && !d->act && brute_ok(d);
+		ok &= !e.down && !d->act && !e.touched && e.frame < d->nframes &&
+		      e.layer < d->nlayers && consistent(d);
 	}
-	CHECK(ok, "3000 random tool steps keep the merge and the counter right, "
-	          "and undo and redo come back to the same state");
+	CHECK(ok, "3000 random steps with every tool, cycles and ramps keep the "
+	          "merge and the counter right, and undo and redo come back to "
+	          "the same drawing");
 	if (!ok)
 		printf("# failed at step %d\n", step);
 	ed_free(&e);
@@ -780,6 +827,7 @@ int main(void) {
 	test_pick();
 	test_locked();
 	test_selection();
+	test_wand();
 	test_tilemode_frames();
 	test_ellipses();
 	test_random();
