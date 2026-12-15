@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <tundra/conf.h>
@@ -150,4 +151,25 @@ size_t text_fill(char *out, size_t n, const char *tmpl, const char *const *args,
 	else if (n)
 		out[text_cut(out, n - 1)] = 0;
 	return k;
+}
+
+int text_name(int lang, char *out, size_t n) {
+	struct tconf *g;
+	int rc = -2;
+
+	if (n)
+		out[0] = 0;
+	if (lang < 0 || lang >= text_nlangs)
+		return -2;
+	if (!(g = malloc(sizeof(*g))))
+		return -1;
+	if (!tconf_parse(text_langs[lang].data, text_langs[lang].len, g))
+		for (int i = 0; i < g->n; i++)
+			if (text_key(g, &g->items[i]) == TEXT_LANG_NAME) {
+				snprintf(out, n, "%s", g->items[i].value);
+				rc = 0;
+				break;
+			}
+	free(g);
+	return rc;
 }

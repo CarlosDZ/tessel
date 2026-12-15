@@ -151,6 +151,11 @@ color {
 
 palette {
 	ramps = "Rampas"
+	ramp = "Rampa {1}"
+}
+
+layers {
+	layer = "Capa {1}"
 }
 
 anims {
@@ -205,7 +210,9 @@ settings {
 ws {
 	draw = "Dibujar"
 	animate = "Animar"
-	editing = "Editando el reparto de {1}: arrastra una pestaña para mover su panel; con clic derecho en la barra de órdenes eliges sus botones"
+	workspace = "Espacio {1}"
+	editing = "Editando el reparto de {1}: arrastra una pestaña o un borde; un clic en un botón de la barra lo quita, con clic derecho añades uno"
+	separator = "Separador"
 }
 
 key {

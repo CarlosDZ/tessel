@@ -28,6 +28,7 @@ int text_load(struct text *t, int lang);
 void text_free(struct text *t);
 const char *text_get(const struct text *t, int id);
 int text_id(const char *key);
+int text_name(int lang, char *out, size_t n);
 size_t text_fill(char *out, size_t n, const char *tmpl, const char *const *args,
                  int nargs);
 

@@ -151,6 +151,11 @@ color {
 
 palette {
 	ramps = "Ramps"
+	ramp = "Ramp {1}"
+}
+
+layers {
+	layer = "Layer {1}"
 }
 
 anims {
@@ -205,7 +210,9 @@ settings {
 ws {
 	draw = "Draw"
 	animate = "Animate"
-	editing = "Editing the layout of {1}: drag a tab to move its panel, right click the command bar to choose its buttons"
+	workspace = "Workspace {1}"
+	editing = "Editing the layout of {1}: drag a tab or an edge, click a button of the bar to take it away, right click the bar to add one"
+	separator = "Separator"
 }
 
 key {
