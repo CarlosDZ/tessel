@@ -25,7 +25,6 @@ for f in "$dir"/*.c "$dir"/*.h; do
 				}
 			} else if (state == "str") {
 				if (c == "\\") {
-					s = s c substr(line, i + 1, 1)
 					i++
 				} else if (c == "\"") {
 					flush()
