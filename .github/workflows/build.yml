@@ -1,0 +1,31 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    container: almalinux:8
+    steps:
+      - run: dnf -y install gcc make git libasan libubsan
+      - uses: actions/checkout@v4
+      - run: make check
+      - run: make portable
+      - run: |
+          newest=$(objdump -T build/portable/tessel | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+          echo "newest glibc symbol: $newest"
+          test "$(printf '%s\nGLIBC_2.28\n' "$newest" | sort -V | tail -1)" = GLIBC_2.28
+
+  windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 wine wine64
+      - run: make windows
+      - run: make windows-check-unit
+        env:
+          WINEDEBUG: -all
+
