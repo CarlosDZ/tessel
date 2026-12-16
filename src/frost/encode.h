@@ -7,6 +7,7 @@
 #include "view.h"
 
 #define ENC_POOL 15000
+#define ENC_PART 96000
 
 struct buf {
 	char *p;
@@ -26,6 +27,7 @@ struct enc {
 	int fresh, attr;
 	int checker_w, checker_h;
 	uint32_t checker[2];
+	uint32_t ref_serial, trace_serial;
 };
 
 void buf_free(struct buf *b);

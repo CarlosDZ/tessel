@@ -13,6 +13,10 @@
 #define SCENE_CANVAS 1
 #define SCENE_PREVIEW 2
 #define SCENE_CHECKER 3
+#define SCENE_REF 4
+#define SCENE_TRACE 5
+#define SCENE_IMAGES 6
+#define SCENE_UNIT 64
 #define SCENE_CHECKER_PX 8
 
 #define SC_BOLD 1
@@ -43,7 +47,7 @@ struct sc_shape {
 	struct rect r;
 	struct sc_color fill, line;
 	int line_px;
-	int image, scale, ix, iy;
+	int image, scale, ix, iy, fade;
 };
 
 struct sc_cell {
@@ -65,6 +69,10 @@ struct scene {
 	struct sc_layer l[SCENE_LAYERS];
 	int nl;
 	int canvas_frame, preview_frame;
+	const struct ref *ref;
+	const uint32_t *trace;
+	int trace_w, trace_h;
+	uint32_t trace_serial;
 	int checker_w, checker_h;
 	uint32_t checker[2];
 };

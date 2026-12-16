@@ -397,9 +397,26 @@ static int run_requests(struct app *a) {
 	}
 }
 
+static void run_refs(struct app *a) {
+	const char *want;
+
+	for (int i = 0; i < 2 && (want = app_ref_wanted(a)); i++) {
+		char path[APP_PATH], file[2 * APP_PATH], *buf = NULL;
+		size_t len = 0;
+
+		snprintf(path, sizeof(path), "%s", want);
+		app_ref_file(a, path, file, sizeof(file));
+		if (run_read(file, &buf, &len) < 0)
+			buf = NULL;
+		app_ref_loaded(a, path, buf, len);
+		free(buf);
+	}
+}
+
 static int run_draw(struct app *a, struct buf *b) {
 	b->n = 0;
 	b->failed = 0;
+	run_refs(a);
 	if (doc_flush(a->doc) < 0 || scene_build(&run_scene, a) < 0 ||
 	    enc_frame(&run_enc, &run_scene, a->doc, a->other, b) < 0) {
 		app_say(a, TEXT_ERR_MEMORY, NULL, NULL);

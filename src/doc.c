@@ -624,6 +624,76 @@ int doc_layer_name(struct doc *d, int l, const char *name) {
 	return 0;
 }
 
+void doc_ref_put(struct doc *d, int k, char *path) {
+	memmove(d->refs + k + 1, d->refs + k,
+	        (size_t)(d->nrefs - k) * sizeof(*d->refs));
+	d->refs[k] = path;
+	d->nrefs++;
+}
+
+char *doc_ref_take(struct doc *d, int k) {
+	char *path = d->refs[k];
+
+	memmove(d->refs + k, d->refs + k + 1,
+	        (size_t)(d->nrefs - k - 1) * sizeof(*d->refs));
+	d->nrefs--;
+	return path;
+}
+
+static int doc_ref_room(struct doc *d) {
+	char **p;
+
+	if (d->cap_refs == TTOAP_REFS_MAX)
+		return 0;
+	if (!(p = realloc(d->refs, TTOAP_REFS_MAX * sizeof(*p))))
+		return -1;
+	d->refs = p;
+	d->cap_refs = TTOAP_REFS_MAX;
+	return 0;
+}
+
+int doc_ref_find(const struct doc *d, const char *path) {
+	for (int k = 0; k < d->nrefs; k++)
+		if (!strcmp(d->refs[k], path))
+			return k;
+	return -1;
+}
+
+int doc_ref_add(struct doc *d, const char *path) {
+	char *p;
+	int k = d->nrefs;
+
+	if (!doc_idle(d) || !path[0] || strlen(path) > TTOAP_TEXT_MAX)
+		return -2;
+	if (doc_ref_find(d, path) >= 0)
+		return doc_ref_find(d, path);
+	if (d->nrefs == TTOAP_REFS_MAX)
+		return -2;
+	if (doc_ref_room(d) < 0 || !(p = strdup(path)))
+		return -1;
+	doc_ref_put(d, k, p);
+	if (doc_step(d, OP_REF_IN, k, 0, NULL, NULL) < 0) {
+		free(doc_ref_take(d, k));
+		return -1;
+	}
+	return k;
+}
+
+int doc_ref_del(struct doc *d, int k) {
+	char *p;
+
+	if (!doc_idle(d) || k < 0 || k >= d->nrefs)
+		return -2;
+	if (doc_ref_room(d) < 0)
+		return -1;
+	p = doc_ref_take(d, k);
+	if (doc_step(d, OP_REF_OUT, k, 0, p, NULL) < 0) {
+		doc_ref_put(d, k, p);
+		return -1;
+	}
+	return 0;
+}
+
 int doc_layer_merge(struct doc *d, int l) {
 	struct stash *s;
 

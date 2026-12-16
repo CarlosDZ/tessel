@@ -111,6 +111,7 @@ int app_init(struct app *a, const char *settings, size_t len) {
 	a->dir = 1;
 	a->dialogs = 1;
 	a->exp_scale = 1;
+	a->trace_alpha = 128;
 	settings_init(&a->set);
 	if (settings && settings_read(&a->set, settings, len) < 0) {
 		bad = a->set;
@@ -146,6 +147,9 @@ static void app_drop_import(struct app *a) {
 
 void app_free(struct app *a) {
 	app_drop_import(a);
+	refs_clear(&a->refs);
+	free(a->trace_px);
+	a->trace_px = NULL;
 	if (a->doc) {
 		ed_free(&a->ed);
 		doc_free(a->doc);
@@ -179,6 +183,9 @@ int app_open(struct app *a, struct doc *d, const char *path) {
 	snprintf(a->path, sizeof(a->path), "%s", path ? path : "");
 	a->from[0] = 0;
 	a->saved = doc_version(d);
+	refs_clear(&a->refs);
+	a->ref = a->ref_zoom = a->ref_pick = 0;
+	a->trace[0] = 0;
 	a->fit = 1;
 	a->cx = a->cy = a->cursor = a->pen = a->visual = 0;
 	a->playing = 0;
@@ -669,6 +676,16 @@ int app_can(const struct app *a, int act) {
 	case ACT_SAVE_AS:
 	case ACT_THEME_VIEW:
 		return a->dialogs;
+	case ACT_REF_ADD:
+		return a->dialogs && d->nrefs < TTOAP_REFS_MAX;
+	case ACT_REF_DEL:
+	case ACT_REF_FIT:
+	case ACT_REF_PICK:
+	case ACT_TRACE:
+		return d->nrefs > 0;
+	case ACT_REF_PREV:
+	case ACT_REF_NEXT:
+		return d->nrefs > 1;
 	case ACT_THEME_BACK:
 		return a->other != NULL;
 	case ACT_LAYER_DEL:
@@ -755,6 +772,11 @@ int app_on(const struct app *a, int act) {
 		return a->frame_colors;
 	case ACT_PLAY:
 		return a->playing;
+	case ACT_REF_PICK:
+		return a->ref_pick;
+	case ACT_TRACE:
+		return app_traced(a) && app_ref_path(a) &&
+		       !strcmp(app_traced(a), app_ref_path(a));
 	case ACT_LAYER_HIDE:
 		return (d->layers[e->layer].flags & DOC_HIDDEN) != 0;
 	case ACT_LAYER_LOCK:
@@ -973,6 +995,35 @@ static int app_run(struct app *a, int act, int count) {
 		return app_request(a, REQ_SAVE_AS);
 	case ACT_EXPORT:
 		return app_dialog(a, DLG_EXPORT, 0);
+	case ACT_REF_ADD:
+		if (!a->dialogs)
+			return app_fail(a, -2, TEXT_ERR_NO_DIALOG);
+		return app_request(a, REQ_REF_ADD);
+	case ACT_REF_DEL:
+		if ((rc = doc_ref_del(d, a->ref)) < 0)
+			return app_fail(a, rc, -1);
+		a->ref = a->ref >= d->nrefs && a->ref > 0 ? d->nrefs - 1 : a->ref;
+		a->ref_zoom = 0;
+		return 0;
+	case ACT_REF_PREV:
+	case ACT_REF_NEXT:
+		if (d->nrefs > 0)
+			a->ref =
+			    (a->ref + (act == ACT_REF_NEXT ? 1 : d->nrefs - 1)) % d->nrefs;
+		a->ref_zoom = 0;
+		return 0;
+	case ACT_REF_FIT:
+		a->ref_zoom = 0;
+		return 0;
+	case ACT_REF_PICK:
+		a->ref_pick = !a->ref_pick;
+		return 0;
+	case ACT_TRACE:
+		if (app_on(a, ACT_TRACE))
+			a->trace[0] = 0;
+		else if (app_ref_path(a))
+			snprintf(a->trace, sizeof(a->trace), "%s", app_ref_path(a));
+		return 0;
 	case ACT_QUIT:
 		return app_guard(a, act) ? 0 : app_request(a, REQ_QUIT);
 	case ACT_UNDO:
@@ -1235,6 +1286,10 @@ static void app_prop_name(int prop, int *lo, int *hi) {
 		*lo = 0;
 		*hi = EXPORT_KINDS - 1;
 		return;
+	case PROP_TRACE:
+		*lo = 0;
+		*hi = 255;
+		return;
 	default:
 		*lo = 0;
 		*hi = 1;
@@ -1302,6 +1357,8 @@ int app_prop(const struct app *a, int prop) {
 		return a->exp_kind;
 	case PROP_EXPORT_ALL:
 		return a->exp_all;
+	case PROP_TRACE:
+		return a->trace_alpha;
 	}
 	return 0;
 }
@@ -1401,6 +1458,9 @@ int app_set_prop(struct app *a, int prop, int v) {
 	case PROP_EXPORT_ALL:
 		a->exp_all = v;
 		app_export_fields(a);
+		break;
+	case PROP_TRACE:
+		a->trace_alpha = v;
 		break;
 	}
 	app_pen(a);
@@ -1697,4 +1757,188 @@ void app_project_name(const char *path, char *out, size_t n) {
 	if (!(dot = strrchr(base, '.')) || dot == base)
 		dot = base + strlen(base);
 	snprintf(out, n, "%.*s.toap", (int)(dot - path), path);
+}
+
+const char *app_ref_path(const struct app *a) {
+	const struct doc *d = a->doc;
+
+	if (!d || d->nrefs < 1)
+		return NULL;
+	return d->refs[a->ref < d->nrefs ? a->ref : d->nrefs - 1];
+}
+
+const struct ref *app_ref_shown(const struct app *a) {
+	const char *p = app_ref_path(a);
+
+	return p ? refs_get(&a->refs, p) : NULL;
+}
+
+const char *app_traced(const struct app *a) {
+	if (!a->doc || !a->trace[0] || doc_ref_find(a->doc, a->trace) < 0)
+		return NULL;
+	return a->trace;
+}
+
+const char *app_ref_wanted(const struct app *a) {
+	const char *p = app_ref_path(a), *t = app_traced(a);
+
+	if (p && !refs_get(&a->refs, p))
+		return p;
+	if (t && !refs_get(&a->refs, t))
+		return t;
+	return NULL;
+}
+
+static int app_absolute(const char *p) {
+	return p[0] == '/' || p[0] == '\\' ||
+	       (((p[0] | 0x20) >= 'a' && (p[0] | 0x20) <= 'z') && p[1] == ':');
+}
+
+void app_ref_file(const struct app *a, const char *path, char *out, size_t n) {
+	const char *base = app_base(a->path);
+
+	if (app_absolute(path) || base == a->path)
+		snprintf(out, n, "%s", path);
+	else
+		snprintf(out, n, "%.*s%s", (int)(base - a->path), a->path, path);
+}
+
+static const char *app_ref_keep(const struct app *a, const char *path) {
+	const char *p = app_ref_path(a), *t = app_traced(a);
+
+	return p && strcmp(p, path) ? p : t;
+}
+
+int app_ref_loaded(struct app *a, const char *path, const void *buf,
+                   size_t len) {
+	char err[DECODE_ERR];
+	int rc = refs_put(&a->refs, path, buf, len, app_ref_keep(a, path), err);
+
+	return rc == -1 ? app_fail(a, -1, -1) : 0;
+}
+
+int app_ref_add(struct app *a, const char *path, const void *buf, size_t len,
+                char *err) {
+	const struct ref *r;
+	int k, rc;
+
+	err[0] = 0;
+	if (!a->doc)
+		return -2;
+	rc = refs_put(&a->refs, path, buf, len, app_ref_keep(a, path), err);
+	r = refs_get(&a->refs, path);
+	if (rc < 0 || !r || r->bad) {
+		if (rc == -2 && !err[0])
+			snprintf(err, DOC_ERR, "%s",
+			         text_get(&a->text, TEXT_ERR_IMAGE_SIZE));
+		return rc < 0 ? rc : -2;
+	}
+	if ((k = doc_ref_add(a->doc, path)) < 0)
+		return app_fail(a, k, TEXT_ERR_FULL);
+	a->ref = k;
+	a->ref_zoom = 0;
+	return 0;
+}
+
+void app_ref_view(const struct app *a, const struct ref *r, struct rect box,
+                  int *z, int *x, int *y) {
+	if (a->ref_zoom) {
+		*z = a->ref_zoom;
+		*x = box.x + a->ref_x;
+		*y = box.y + a->ref_y;
+		return;
+	}
+	*z = refs_fit(r->im.w, r->im.h, box.w, box.h);
+	*x = box.x + (box.w - (int)((long)r->im.w * *z / REFS_UNIT)) / 2;
+	*y = box.y + (box.h - (int)((long)r->im.h * *z / REFS_UNIT)) / 2;
+}
+
+void app_ref_zoom(struct app *a, struct rect box, int up, int px, int py) {
+	const struct ref *r = app_ref_shown(a);
+	int z, x, y, nz;
+
+	if (!r || r->bad)
+		return;
+	app_ref_view(a, r, box, &z, &x, &y);
+	nz = refs_zoom_step(z, up);
+	a->ref_x = px - (int)((long)(px - x) * nz / z) - box.x;
+	a->ref_y = py - (int)((long)(py - y) * nz / z) - box.y;
+	a->ref_zoom = nz;
+}
+
+static int app_pick_argb(struct app *a, uint32_t c) {
+	struct doc *d = a->doc;
+	struct doc_color dc = {0};
+	uint32_t argb[TTOAP_PALETTE_MAX];
+	int v;
+
+	theme_palette(a->theme, d, a->ed.frame, argb);
+	for (v = 1; v < d->npal; v++)
+		if (argb[v] == c)
+			break;
+	if (v == d->npal && d->npal < TTOAP_PALETTE_MAX) {
+		dc.c.kind = TTOA_FIXED;
+		dc.c.alpha = (uint8_t)(c >> 24);
+		dc.c.r = (uint8_t)(c >> 16);
+		dc.c.g = (uint8_t)(c >> 8);
+		dc.c.b = (uint8_t)c;
+		if ((v = doc_pal_add(d, &dc)) < 0)
+			return app_fail(a, v, -1);
+	} else if (v == d->npal) {
+		v = refs_nearest(argb, d->npal, c);
+	}
+	if (v < 1)
+		return 0;
+	a->ed.color[0] = v;
+	a->lo = a->hi = v;
+	return 0;
+}
+
+int app_ref_pick(struct app *a, struct rect box, int px, int py) {
+	const struct ref *r = app_ref_shown(a);
+	int z, x, y;
+	long ix, iy;
+	uint32_t c;
+
+	if (!r || r->bad)
+		return 0;
+	app_ref_view(a, r, box, &z, &x, &y);
+	if (px < x || py < y)
+		return 0;
+	ix = (long)(px - x) * REFS_UNIT / z;
+	iy = (long)(py - y) * REFS_UNIT / z;
+	if (ix >= r->im.w || iy >= r->im.h)
+		return 0;
+	c = r->im.argb[(size_t)iy * (size_t)r->im.w + (size_t)ix];
+	if (c >> 24 < 128)
+		return 0;
+	return app_pick_argb(a, c | 0xff000000u);
+}
+
+void app_trace_sync(struct app *a) {
+	const char *t = app_traced(a);
+	const struct ref *r = t ? refs_get(&a->refs, t) : NULL;
+	const struct doc *d = a->doc;
+	uint32_t *px;
+
+	if (!r || r->bad || !d) {
+		if (a->trace_px) {
+			free(a->trace_px);
+			a->trace_px = NULL;
+			a->trace_serial++;
+		}
+		return;
+	}
+	if (a->trace_px && a->trace_src == r->serial && a->trace_w == d->w &&
+	    a->trace_h == d->h)
+		return;
+	if (!(px = malloc((size_t)d->w * (size_t)d->h * sizeof(*px))))
+		return;
+	refs_trace(&r->im, d->w, d->h, px);
+	free(a->trace_px);
+	a->trace_px = px;
+	a->trace_w = d->w;
+	a->trace_h = d->h;
+	a->trace_src = r->serial;
+	a->trace_serial++;
 }

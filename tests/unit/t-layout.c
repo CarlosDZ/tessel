@@ -114,9 +114,14 @@ static void test_bad(void) {
 	CHECK(layout_ok(&l) == -2, "so is a tab that is not there");
 	memset(&l, 0, sizeof(l));
 	layout_read(&l, "group", "left 3 0 tools");
-	CHECK(layout_ok(&l) == 0 && l.ngroups == PANEL_COUNT &&
-	          l.g[PANEL_COUNT - 1].dock == DOCK_RIGHT,
-	      "a panel left out comes back on the right");
+	CHECK(layout_ok(&l) == 0 && l.ngroups == 2 && l.g[1].dock == DOCK_RIGHT &&
+	          l.g[1].ntabs == PANEL_COUNT - 1 && l.g[1].active == 0,
+	      "the panels left out come back on the right, as tabs");
+	layout_draw(&l);
+	l.g[5].ntabs = 1;
+	CHECK(layout_ok(&l) == 0 && l.ngroups == 9 && l.g[7].ntabs == 2 &&
+	          l.g[7].tabs[1] == PANEL_REFS && l.g[7].dock == DOCK_RIGHT,
+	      "a new panel joins the last group on the right");
 }
 
 static void test_drag(void) {
@@ -129,8 +134,8 @@ static void test_drag(void) {
 	layout_place(&l, 160, 45, &p);
 	CHECK(layout_drop_at(&l, &p, PANEL_LAYERS, 140, 2, &d) == DROP_TAB &&
 	          layout_move(&l, PANEL_LAYERS, &d) == 0 &&
-	          layout_panel(&l, PANEL_LAYERS, &t) == 5 && t == 1 &&
-	          l.g[5].active == 1 && l.ngroups == 8,
+	          layout_panel(&l, PANEL_LAYERS, &t) == 5 && t == 2 &&
+	          l.g[5].active == 2 && l.ngroups == 8,
 	      "a tab dropped on other tabs joins them");
 	layout_place(&l, 160, 45, &p);
 	CHECK(layout_drop_at(&l, &p, PANEL_TIMELINE, 70, 15, &d) == DROP_FLOAT &&

@@ -16,6 +16,7 @@
 #include "paint.c"
 #include "png.c"
 #include "project.c"
+#include "refs.c"
 #include "scene.c"
 #include "select.c"
 #include "settings.c"
@@ -82,11 +83,12 @@ static int checkers_under(void) {
 
 		if (c->kind != SC_DRAW || c->image != SCENE_CHECKER ||
 		    d->kind != SC_DRAW || d->image != SCENE_CANVAS ||
-		    c->scale != SCENE_CHECKER_PX || c->ix != c->r.x || c->iy != c->r.y)
+		    c->scale != SCENE_CHECKER_PX * SCENE_UNIT || c->ix != c->r.x ||
+		    c->iy != c->r.y)
 			continue;
 		if (d->scale) {
-			struct rect img = {d->ix, d->iy, a.doc->w * d->scale,
-			                   a.doc->h * d->scale};
+			struct rect img = {d->ix, d->iy, a.doc->w * d->scale / SCENE_UNIT,
+			                   a.doc->h * d->scale / SCENE_UNIT};
 
 			box = sc_clip(img, d->r);
 		}
@@ -123,7 +125,8 @@ static void test_basic(void) {
 	CHECK(row_has(0, "File") && row_has(0, "Edit"),
 	      "the menu bar writes its names in the cells");
 	s = drawn(SCENE_CANVAS);
-	CHECK(s && s->scale == a.zoom && s->ix == a.place.canvas.x * CW + a.ox &&
+	CHECK(s && s->scale == a.zoom * SCENE_UNIT &&
+	          s->ix == a.place.canvas.x * CW + a.ox &&
 	          s->iy == a.place.canvas.y * CH + a.oy &&
 	          s->r.w == a.place.canvas.w * CW,
 	      "the canvas draws the drawing at its zoom and place");

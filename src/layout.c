@@ -9,6 +9,7 @@ static const int layout_panel_texts[PANEL_COUNT] = {
     TEXT_PANEL_TOOLS,  TEXT_PANEL_VARIANTS, TEXT_PANEL_PROPS,
     TEXT_PANEL_COLOR,  TEXT_PANEL_PALETTE,  TEXT_PANEL_PREVIEW,
     TEXT_PANEL_LAYERS, TEXT_PANEL_ANIMS,    TEXT_PANEL_TIMELINE,
+    TEXT_PANEL_REFS,
 };
 
 static const char *const layout_docks[] = {"left", "right", "bottom", "float"};
@@ -51,7 +52,7 @@ void layout_draw(struct layout *l) {
 	layout_group(l, DOCK_LEFT, 11, PANEL_PROPS, -1);
 	layout_group(l, DOCK_LEFT, 12, PANEL_COLOR, -1);
 	layout_group(l, DOCK_LEFT, 0, PANEL_PALETTE, -1);
-	layout_group(l, DOCK_RIGHT, 12, PANEL_PREVIEW, -1);
+	layout_group(l, DOCK_RIGHT, 12, PANEL_PREVIEW, PANEL_REFS);
 	layout_group(l, DOCK_RIGHT, 12, PANEL_LAYERS, -1);
 	layout_group(l, DOCK_RIGHT, 0, PANEL_ANIMS, -1);
 	layout_group(l, DOCK_BOTTOM, 0, PANEL_TIMELINE, -1);
@@ -67,7 +68,7 @@ void layout_animate(struct layout *l) {
 	layout_group(l, DOCK_LEFT, 6, PANEL_VARIANTS, -1);
 	layout_group(l, DOCK_LEFT, 11, PANEL_PROPS, -1);
 	layout_group(l, DOCK_LEFT, 0, PANEL_COLOR, PANEL_PALETTE);
-	layout_group(l, DOCK_RIGHT, 16, PANEL_PREVIEW, -1);
+	layout_group(l, DOCK_RIGHT, 16, PANEL_PREVIEW, PANEL_REFS);
 	layout_group(l, DOCK_RIGHT, 0, PANEL_ANIMS, PANEL_LAYERS);
 	layout_group(l, DOCK_BOTTOM, 0, PANEL_TIMELINE, -1);
 	layout_bar(l);
@@ -107,9 +108,18 @@ int layout_ok(struct layout *l) {
 				return -2;
 		}
 	}
-	for (int p = 0; p < PANEL_COUNT; p++)
-		if (!seen[p])
+	for (int p = 0; p < PANEL_COUNT; p++) {
+		int g = l->ngroups - 1;
+
+		while (g >= 0 && l->g[g].dock != DOCK_RIGHT)
+			g--;
+		if (seen[p])
+			continue;
+		if (g < 0)
 			layout_group(l, DOCK_RIGHT, 0, p, -1);
+		else
+			l->g[g].tabs[l->g[g].ntabs++] = p;
+	}
 	return 0;
 }
 

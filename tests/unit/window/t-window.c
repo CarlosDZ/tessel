@@ -3,8 +3,8 @@
 #include <string.h>
 
 #include "anim.c"
-#include "ase.c"
 #include "app.c"
+#include "ase.c"
 #include "decode.c"
 #include "doc.c"
 #include "export.c"
@@ -16,6 +16,7 @@
 #include "paint.c"
 #include "png.c"
 #include "project.c"
+#include "refs.c"
 #include "scene.c"
 #include "select.c"
 #include "settings.c"
@@ -40,7 +41,8 @@
 
 #define REF_DIR "tests/ref"
 
-static char dir[1024], file[1100], bare[1100], theme_file[1100], shot[1100];
+static char dir[1024], file[1100], bare[1100], theme_file[1100], shot[1100],
+    ref[1100];
 static int writing;
 
 static void pick(int kind, SDL_DialogFileCallback cb, void *k) {
@@ -49,6 +51,7 @@ static void pick(int kind, SDL_DialogFileCallback cb, void *k) {
 	list[0] = kind == RUN_PICK_SAVE     ? bare
 	          : kind == RUN_PICK_OPEN   ? file
 	          : kind == RUN_PICK_EXPORT ? shot
+	          : kind == RUN_PICK_REF    ? ref
 	                                    : theme_file;
 	cb(k, list, 0);
 }
@@ -304,6 +307,51 @@ static void test_import(void) {
 	      "the drawing opens again for the tests after this one");
 }
 
+static void test_refs(void) {
+	static const uint32_t px[4] = {0xffff0000u, 0xff00ff00u, 0xff0000ffu,
+	                               0x80ffffffu};
+	struct png p;
+	void *out;
+	size_t len;
+	const struct layout *l;
+
+	if (png_begin(&p, 2, 2, NULL, 0, 0, 0) < 0 || png_frame(&p, NULL, px, 0) ||
+	    png_end(&p, &out, &len) < 0 || files_write(ref, out, len) < 0)
+		abort();
+	png_free(&p);
+	free(out);
+	app_act(&run_app, ACT_REF_ADD, 1);
+	CHECK(settle() == 0 && settle() == 0 && run_app.doc->nrefs == 1 &&
+	          !strcmp(run_app.doc->refs[0], ref),
+	      "a reference is picked from a file");
+	ui_build(&run_app);
+	l = &run_app.set.w[run_app.set.ws].lay;
+	for (int i = 0; i < run_app.nit; i++) {
+		const struct item *it = &run_app.it[i];
+
+		if (it->kind == IT_TAB && l->g[it->a].tabs[it->b] == PANEL_REFS) {
+			float x = (float)(it->r.x * run_app.cw + run_app.cw / 2),
+			      y = (float)(it->r.y * run_app.ch + run_app.ch / 2);
+
+			push_button(1, x, y);
+			push_button(0, x, y);
+			break;
+		}
+	}
+	app_act(&run_app, ACT_TRACE, 1);
+	CHECK(settle() == 0 && run_screen.img[SCENE_REF].t &&
+	          run_screen.img[SCENE_REF].w == 2 &&
+	          run_screen.img[SCENE_TRACE].t &&
+	          run_screen.img[SCENE_TRACE].w == run_app.doc->w,
+	      "it is shown in its panel and traced under the canvas");
+	CHECK(same_as("window-refs"), "and looks as it did");
+	app_act(&run_app, ACT_REF_DEL, 1);
+	doc_ref_add(run_app.doc, env_base(ref));
+	CHECK(settle() == 0 && app_ref_shown(&run_app) &&
+	          !app_ref_shown(&run_app)->bad,
+	      "a path saved without its folder is read next to the drawing");
+}
+
 static void test_resize(void) {
 	int cols = run_app.cols;
 
@@ -407,6 +455,7 @@ int main(int argc, char **argv) {
 	snprintf(bare, sizeof(bare), "%s%cdrawing", dir, ENV_SEP);
 	snprintf(theme_file, sizeof(theme_file), "%s%ctheme", dir, ENV_SEP);
 	snprintf(shot, sizeof(shot), "%s%cshot", dir, ENV_SEP);
+	snprintf(ref, sizeof(ref), "%s%cref.png", dir, ENV_SEP);
 	SDL_RemovePath(file);
 	SDL_CreateDirectory(dir);
 #ifdef _WIN32
@@ -430,6 +479,7 @@ int main(int argc, char **argv) {
 	test_idle();
 	test_pen();
 	test_settings();
+	test_refs();
 	run_end();
 	return test_summary();
 }

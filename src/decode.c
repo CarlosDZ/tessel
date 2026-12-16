@@ -12,6 +12,7 @@
 #define WUFFS_CONFIG__MODULE__CRC32
 #define WUFFS_CONFIG__MODULE__DEFLATE
 #define WUFFS_CONFIG__MODULE__ZLIB
+#define WUFFS_CONFIG__MODULE__JPEG
 #define WUFFS_CONFIG__MODULE__PNG
 #include <wuffs-v0.4.c>
 
@@ -25,6 +26,31 @@ static const char decode_idat[4] = {'I', 'D', 'A', 'T'};
 int decode_png(const void *data, size_t len) {
 	return len >= sizeof(decode_sig) &&
 	       !memcmp(data, decode_sig, sizeof(decode_sig));
+}
+
+int decode_jpeg(const void *data, size_t len) {
+	const uint8_t *p = data;
+
+	return len >= 3 && p[0] == 0xff && p[1] == 0xd8 && p[2] == 0xff;
+}
+
+static wuffs_base__image_decoder *decode_new(const void *data, size_t len,
+                                             void **dec) {
+	if (decode_png(data, len)) {
+		wuffs_png__decoder *png = wuffs_png__decoder__alloc();
+
+		*dec = png;
+		return png ? wuffs_png__decoder__upcast_as__wuffs_base__image_decoder(
+		                 png)
+		           : NULL;
+	} else {
+		wuffs_jpeg__decoder *jpeg = wuffs_jpeg__decoder__alloc();
+
+		*dec = jpeg;
+		return jpeg ? wuffs_jpeg__decoder__upcast_as__wuffs_base__image_decoder(
+		                  jpeg)
+		            : NULL;
+	}
 }
 
 static int decode_colors(const uint8_t *p, size_t len) {
@@ -59,7 +85,8 @@ int decode_image(const void *data, size_t len, struct image *im, char *err) {
 	wuffs_base__pixel_buffer pb = {0};
 	wuffs_base__pixel_format pf;
 	wuffs_base__status st;
-	wuffs_png__decoder *dec;
+	wuffs_base__image_decoder *dec;
+	void *own = NULL;
 	uint8_t *mem = NULL, *work = NULL;
 	uint64_t wl;
 	size_t npx, size;
@@ -67,11 +94,13 @@ int decode_image(const void *data, size_t len, struct image *im, char *err) {
 
 	memset(im, 0, sizeof(*im));
 	err[0] = 0;
-	if (!decode_png(data, len))
+	if (!decode_png(data, len) && !decode_jpeg(data, len))
 		return -2;
-	if (!(dec = wuffs_png__decoder__alloc()))
+	if (!(dec = decode_new(data, len, &own))) {
+		free(own);
 		return -1;
-	st = wuffs_png__decoder__decode_image_config(dec, &ic, &src);
+	}
+	st = wuffs_base__image_decoder__decode_image_config(dec, &ic, &src);
 	if (!wuffs_base__status__is_ok(&st)) {
 		decode_status(st, err);
 		goto out;
@@ -83,7 +112,8 @@ int decode_image(const void *data, size_t len, struct image *im, char *err) {
 	    (uint64_t)im->w * (uint64_t)im->h > DECODE_PIXELS_MAX)
 		goto out;
 	pf = wuffs_base__pixel_config__pixel_format(&ic.pixcfg);
-	indexed = wuffs_base__pixel_format__is_indexed(&pf) &&
+	indexed = decode_png(data, len) &&
+	          wuffs_base__pixel_format__is_indexed(&pf) &&
 	          (im->npal = decode_colors(data, len)) > 0;
 	if (!indexed)
 		im->npal = 0;
@@ -94,7 +124,9 @@ int decode_image(const void *data, size_t len, struct image *im, char *err) {
 	    WUFFS_BASE__PIXEL_SUBSAMPLING__NONE, (uint32_t)im->w, (uint32_t)im->h);
 	npx = (size_t)im->w * (size_t)im->h;
 	size = indexed ? DECODE_PALETTE + npx : npx * 4;
-	wl = wuffs_png__decoder__workbuf_len(dec).max_incl;
+	wl = wuffs_base__image_decoder__workbuf_len(dec).max_incl;
+	if (wl > (uint64_t)SIZE_MAX / 2)
+		goto out;
 	mem = malloc(size);
 	work = malloc(wl ? (size_t)wl : 1);
 	if (!mem || !work) {
@@ -104,7 +136,7 @@ int decode_image(const void *data, size_t len, struct image *im, char *err) {
 	st = wuffs_base__pixel_buffer__set_from_slice(
 	    &pb, &ic.pixcfg, wuffs_base__make_slice_u8(mem, size));
 	if (wuffs_base__status__is_ok(&st))
-		st = wuffs_png__decoder__decode_frame(
+		st = wuffs_base__image_decoder__decode_frame(
 		    dec, &pb, &src, WUFFS_BASE__PIXEL_BLEND__SRC,
 		    wuffs_base__make_slice_u8(work, (size_t)wl), NULL);
 	if (!wuffs_base__status__is_ok(&st)) {
@@ -126,11 +158,28 @@ int decode_image(const void *data, size_t len, struct image *im, char *err) {
 out:
 	free(mem);
 	free(work);
-	free(dec);
+	free(own);
 	if (rc < 0) {
 		im->w = im->h = im->npal = 0;
 	}
 	return rc;
+}
+
+int image_argb(struct image *im) {
+	uint32_t *argb;
+	size_t npx = (size_t)im->w * (size_t)im->h;
+
+	if (!im->idx)
+		return 0;
+	if (!(argb = malloc(npx ? npx * sizeof(*argb) : 1)))
+		return -1;
+	for (size_t i = 0; i < npx; i++)
+		argb[i] = im->pal[im->idx[i]];
+	free(im->mem);
+	im->mem = argb;
+	im->argb = argb;
+	im->idx = NULL;
+	return 0;
 }
 
 void image_free(struct image *im) {

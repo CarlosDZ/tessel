@@ -7,11 +7,11 @@
 #include "scene.h"
 
 #define COMP_DIRTY 32
-#define COMP_DRAWS 8
-#define COMP_IMAGES 4
+#define COMP_DRAWS 12
+#define COMP_IMAGES SCENE_IMAGES
 
 struct comp_draw {
-	int image;
+	int image, fade;
 	struct rect clip, dest;
 };
 

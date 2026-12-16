@@ -122,7 +122,7 @@ static void test_fit(void) {
 	s.r = (struct rect){0, 0, 4, 2};
 	d = comp_fit(&s, 8, 8);
 	CHECK(d.w == 2 && d.h == 2, "smaller than a pixel a cell, it shrinks");
-	s.scale = 3;
+	s.scale = 3 * SCENE_UNIT;
 	s.ix = -5;
 	s.iy = 7;
 	d = comp_fit(&s, 8, 4);

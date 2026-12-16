@@ -50,6 +50,10 @@ static const struct {
     {ACT_PUT, 0xF0192},          {ACT_COLOR_ADD, 0xF0704},
     {ACT_RAMP_NEW, 0xF174A},     {ACT_RAMP_DEL, 0xF01B4},
     {ACT_RAMP_RENAME, 0xF0455},  {ACT_LAYOUT_DONE, 0xF012C},
+    {ACT_REF_ADD, 0xF087C},      {ACT_REF_DEL, 0xF1419},
+    {ACT_REF_PREV, 0xF0141},     {ACT_REF_NEXT, 0xF0142},
+    {ACT_REF_FIT, 0xF18F4},      {ACT_REF_PICK, 0xF020A},
+    {ACT_TRACE, 0xF0F58},
 };
 
 static const uint32_t groups[TG_COUNT] = {

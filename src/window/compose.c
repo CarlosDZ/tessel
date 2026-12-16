@@ -129,7 +129,7 @@ static int comp_shape_same(const struct sc_shape *a, const struct sc_shape *b) {
 	       comp_color_same(a->fill, b->fill) &&
 	       comp_color_same(a->line, b->line) && a->line_px == b->line_px &&
 	       a->image == b->image && a->scale == b->scale && a->ix == b->ix &&
-	       a->iy == b->iy;
+	       a->iy == b->iy && a->fade == b->fade;
 }
 
 static struct rect comp_fit(const struct sc_shape *s, int iw, int ih) {
@@ -137,7 +137,9 @@ static struct rect comp_fit(const struct sc_shape *s, int iw, int ih) {
 	int k;
 
 	if (s->scale > 0)
-		return (struct rect){s->ix, s->iy, iw * s->scale, ih * s->scale};
+		return (struct rect){s->ix, s->iy,
+		                     (int)((long long)iw * s->scale / SCENE_UNIT),
+		                     (int)((long long)ih * s->scale / SCENE_UNIT)};
 	k = r.w / iw < r.h / ih ? r.w / iw : r.h / ih;
 	if (k >= 1) {
 		d.w = iw * k;
@@ -180,6 +182,7 @@ static int comp_draws(const struct scene *sc, int w, int h,
 		    img[id][1] < 1)
 			continue;
 		draw[n].image = id;
+		draw[n].fade = s->fade;
 		draw[n].clip = comp_cut(s->r, screen);
 		draw[n].dest = comp_fit(s, img[id][0], img[id][1]);
 		if (!comp_empty(draw[n].clip))

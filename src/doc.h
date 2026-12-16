@@ -100,7 +100,7 @@ struct doc {
 	struct doc_anim *anims;
 	int nramps, cap_ramps;
 	struct doc_ramp *ramps;
-	int nrefs;
+	int nrefs, cap_refs;
 	char **refs;
 	struct tile ***cel;
 	struct tclasses classes;
@@ -157,6 +157,9 @@ int doc_layer_dup(struct doc *d, int l, const char *name);
 int doc_layer_del(struct doc *d, int l);
 int doc_layer_move(struct doc *d, int from, int to);
 int doc_layer_name(struct doc *d, int l, const char *name);
+int doc_ref_add(struct doc *d, const char *path);
+int doc_ref_del(struct doc *d, int k);
+int doc_ref_find(const struct doc *d, const char *path);
 int doc_layer_merge(struct doc *d, int l);
 int doc_layer_flags(struct doc *d, int l, unsigned flags);
 

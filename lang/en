@@ -103,6 +103,13 @@ act {
 	ramp_del = "Delete ramp"
 	ramp_rename = "Rename ramp…"
 	layout_done = "Done"
+	ref_add = "Add reference…"
+	ref_del = "Remove reference"
+	ref_prev = "Previous reference"
+	ref_next = "Next reference"
+	ref_fit = "Fit the reference"
+	ref_pick = "Pick colors from the reference"
+	trace = "Trace the reference"
 }
 
 group {
@@ -124,6 +131,14 @@ panel {
 	layers = "Layers"
 	anims = "Animations"
 	timeline = "Timeline"
+	refs = "References"
+}
+
+refs {
+	title = "{1}  {2}"
+	none = "No references"
+	missing = "Cannot read it"
+	opacity = "Opacity"
 }
 
 prop {
@@ -279,6 +294,7 @@ window {
 	png_files = "PNG images"
 	gif_files = "GIF animations"
 	toa_files = "toa drawings"
+	images = "PNG and JPEG images"
 	dialog = "The file dialog did not open: {1}"
 }
 

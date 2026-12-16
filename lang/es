@@ -103,6 +103,13 @@ act {
 	ramp_del = "Borrar la rampa"
 	ramp_rename = "Renombrar la rampa…"
 	layout_done = "Hecho"
+	ref_add = "Añadir referencia…"
+	ref_del = "Quitar referencia"
+	ref_prev = "Referencia anterior"
+	ref_next = "Referencia siguiente"
+	ref_fit = "Encajar la referencia"
+	ref_pick = "Tomar colores de la referencia"
+	trace = "Calcar la referencia"
 }
 
 group {
@@ -124,6 +131,14 @@ panel {
 	layers = "Capas"
 	anims = "Animaciones"
 	timeline = "Línea de tiempo"
+	refs = "Referencias"
+}
+
+refs {
+	title = "{1}  {2}"
+	none = "Sin referencias"
+	missing = "No se puede leer"
+	opacity = "Opacidad"
 }
 
 prop {
@@ -279,6 +294,7 @@ window {
 	png_files = "Imágenes PNG"
 	gif_files = "Animaciones GIF"
 	toa_files = "Dibujos toa"
+	images = "Imágenes PNG y JPEG"
 	dialog = "El diálogo de ficheros no se abrió: {1}"
 }
 

@@ -6,6 +6,7 @@
 
 #include "keys.h"
 #include "layout.h"
+#include "refs.h"
 #include "settings.h"
 #include "text.h"
 #include "theme.h"
@@ -24,6 +25,7 @@ enum req {
 	REQ_SAVE,
 	REQ_SAVE_AS,
 	REQ_EXPORT,
+	REQ_REF_ADD,
 	REQ_QUIT,
 	REQ_THEME,
 	REQ_SETTINGS
@@ -66,6 +68,7 @@ enum prop {
 	PROP_DIR,
 	PROP_EXPORT_KIND,
 	PROP_EXPORT_ALL,
+	PROP_TRACE,
 	PROP_COUNT
 };
 
@@ -132,7 +135,8 @@ enum item_kind {
 	IT_WSROW,
 	IT_KEYROW,
 	IT_CMD,
-	IT_DROP
+	IT_DROP,
+	IT_REF
 };
 
 enum cmd {
@@ -179,7 +183,8 @@ enum drag {
 	DRAG_TAB,
 	DRAG_EDGE,
 	DRAG_SLIDER,
-	DRAG_FRAME
+	DRAG_FRAME,
+	DRAG_REF
 };
 
 struct field {
@@ -201,6 +206,14 @@ struct app {
 	struct image *img;
 	char img_from[APP_PATH];
 	int exp_kind, exp_all, exp_scale, exp_cols;
+
+	struct refs refs;
+	int ref, ref_zoom, ref_x, ref_y, ref_pick;
+	char trace[APP_PATH];
+	int trace_alpha;
+	uint32_t *trace_px;
+	int trace_w, trace_h;
+	uint32_t trace_serial, trace_src;
 
 	int cols, rows, cw, ch;
 	struct place place;
@@ -286,6 +299,20 @@ int app_dialog(struct app *a, int dlg, int target);
 int app_export(struct app *a, void **out, size_t *len, char *err);
 void app_export_name(const struct app *a, char *out, size_t n);
 void app_export_done(struct app *a, const char *path, int rc, const char *why);
+const struct ref *app_ref_shown(const struct app *a);
+const char *app_ref_path(const struct app *a);
+const char *app_traced(const struct app *a);
+const char *app_ref_wanted(const struct app *a);
+void app_ref_file(const struct app *a, const char *path, char *out, size_t n);
+int app_ref_loaded(struct app *a, const char *path, const void *buf,
+                   size_t len);
+int app_ref_add(struct app *a, const char *path, const void *buf, size_t len,
+                char *err);
+void app_ref_view(const struct app *a, const struct ref *r, struct rect box,
+                  int *z, int *x, int *y);
+int app_ref_pick(struct app *a, struct rect box, int px, int py);
+void app_ref_zoom(struct app *a, struct rect box, int up, int px, int py);
+void app_trace_sync(struct app *a);
 
 void ui_build(struct app *a);
 const struct item *ui_hit(const struct app *a, int x, int y);

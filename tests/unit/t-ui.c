@@ -16,6 +16,7 @@
 #include "paint.c"
 #include "png.c"
 #include "project.c"
+#include "refs.c"
 #include "select.c"
 #include "settings.c"
 #include "test.h"
@@ -886,6 +887,164 @@ static void test_no_dialog(void) {
 	CHECK(!a.path[0], "with a file dialog a new drawing has no file");
 }
 
+static void *ref_png(uint32_t c, size_t *len) {
+	uint32_t px[4] = {c, 0xff00ff00u, 0xff0000ffu, 0};
+	struct png p;
+	void *out = NULL;
+
+	if (png_begin(&p, 2, 2, NULL, 0, 0, 0) < 0 ||
+	    png_frame(&p, NULL, px, 0) < 0 || png_end(&p, &out, len) < 0)
+		abort();
+	png_free(&p);
+	return out;
+}
+
+static int show_refs(void) {
+	const struct item *it = find(IT_TAB, ANY, ANY);
+	const struct layout *l = &a.set.w[a.set.ws].lay;
+
+	for (; it && it < a.it + a.nit; it++)
+		if (it->kind == IT_TAB && l->g[it->a].tabs[it->b] == PANEL_REFS)
+			return tap(cell_x(it), cell_y(it), 0, 0);
+	return INT_MIN;
+}
+
+static int ref_tap(int ix, int iy) {
+	const struct item *it = find(IT_REF, ANY, ANY);
+	struct rect box;
+	int z, x, y;
+
+	if (!it || !app_ref_shown(&a))
+		return INT_MIN;
+	box = (struct rect){it->r.x * CW, it->r.y * CH, it->r.w * CW, it->r.h * CH};
+	app_ref_view(&a, app_ref_shown(&a), box, &z, &x, &y);
+	return tap(x + (2 * ix + 1) * z / (2 * REFS_UNIT),
+	           y + (2 * iy + 1) * z / (2 * REFS_UNIT), 0, 0);
+}
+
+static int has_label(const char *s) {
+	ui_build(&a);
+	for (int i = 0; i < a.nit; i++)
+		if (a.it[i].kind == IT_LABEL && a.it[i].str && strstr(a.it[i].str, s))
+			return 1;
+	return 0;
+}
+
+static void test_refs(void) {
+	char err[DOC_ERR], file[2 * APP_PATH];
+	size_t len, len2;
+	void *png = ref_png(0xff123456u, &len), *png2 = ref_png(0xff654321u, &len2);
+	const struct item *it;
+	const struct doc_color *c;
+	int n;
+
+	fresh();
+	CHECK(show_refs() == 0 && (it = find(IT_REF, ANY, ANY)) && !it->a &&
+	          it->text == TEXT_REFS_NONE,
+	      "the references panel is a tab, empty at first");
+	CHECK(click(IT_BUTTON, ACT_REF_ADD, ANY) == 0 && a.req == REQ_REF_ADD,
+	      "its add button asks for an image");
+	a.req = REQ_NONE;
+	CHECK(!app_can(&a, ACT_TRACE) && !app_can(&a, ACT_REF_PICK),
+	      "with no reference there is nothing to trace or pick");
+	CHECK(app_ref_add(&a, "/refs/one.png", png, len, err) == 0 &&
+	          a.doc->nrefs == 1 && app_modified(&a) &&
+	          (it = find(IT_REF, ANY, ANY)) && it->a && has_label("one.png"),
+	      "an added image is shown with its name and changes the drawing");
+	CHECK(app_ref_add(&a, "/refs/bad.png", png, len / 2, err) == -2 && err[0] &&
+	          a.doc->nrefs == 1,
+	      "a broken image is not added, and says why");
+	n = a.doc->npal;
+	CHECK(click(IT_BUTTON, ACT_REF_PICK, ANY) == 0 && app_on(&a, ACT_REF_PICK),
+	      "picking from the reference is turned on");
+	ref_tap(0, 0);
+	c = &a.doc->pal[a.ed.color[0]];
+	CHECK(a.doc->npal == n + 1 && a.ed.color[0] == n && c->c.r == 0x12 &&
+	          c->c.g == 0x34 && c->c.b == 0x56 && c->c.kind == TTOA_FIXED,
+	      "a picked color new to the palette is added and chosen");
+	a.ed.color[0] = 1;
+	ref_tap(0, 0);
+	CHECK(a.doc->npal == n + 1 && a.ed.color[0] == n,
+	      "picked again it is found, not added");
+	ref_tap(1, 1);
+	CHECK(a.ed.color[0] == n, "a clear pixel picks nothing");
+	while (a.doc->npal < TTOAP_PALETTE_MAX) {
+		struct doc_color g = {{TTOA_FIXED, 255, 0, 0, 0, 0, 0}, ""};
+
+		g.c.r = (uint8_t)a.doc->npal;
+		doc_pal_add(a.doc, &g);
+	}
+	ref_tap(1, 0);
+	CHECK(a.doc->npal == TTOAP_PALETTE_MAX && a.ed.color[0] > 0 &&
+	          a.doc->pal[a.ed.color[0]].c.g >= 0xaa &&
+	          a.doc->pal[a.ed.color[0]].c.r <= 0x55,
+	      "with a full palette the nearest is chosen");
+	app_act(&a, ACT_REF_PICK, 1);
+	it = find(IT_REF, ANY, ANY);
+	{
+		struct pev ev = {
+		    PEV_WHEEL, cell_x(it) + 3, cell_y(it), 0, 0, -1, 0, 0, 0, 0, 0};
+		int z, x;
+
+		app_pointer(&a, &ev);
+		z = a.ref_zoom;
+		x = a.ref_x;
+		CHECK(z > 0 && z < REFS_ZOOM_MAX, "the wheel zooms the reference");
+		ev.wheel = 1;
+		app_pointer(&a, &ev);
+		CHECK(a.ref_zoom > z && a.ref_x != x, "in, around the pointer");
+		x = a.ref_x;
+		send(PEV_DOWN, ev.x, ev.y, 0, 0);
+		send(PEV_MOVE, ev.x + 7, ev.y, 0, 0);
+		send(PEV_UP, ev.x + 7, ev.y, 0, 0);
+		CHECK(a.ref_x == x + 7, "and a drag pans it");
+	}
+	CHECK(click(IT_BUTTON, ACT_REF_FIT, ANY) == 0 && !a.ref_zoom,
+	      "fit shows it whole again");
+	CHECK(click(IT_BUTTON, ACT_TRACE, ANY) == 0 && app_on(&a, ACT_TRACE) &&
+	          find(IT_SLIDER, ANY, PROP_TRACE) && a.trace_px &&
+	          a.trace_w == 32 && a.trace_px[0] == 0xff123456u &&
+	          a.trace_px[31 * 32 + 31] == 0,
+	      "tracing puts it under the drawing at its size, with its opacity");
+	CHECK(app_set_prop(&a, PROP_TRACE, 40) == 0 && a.trace_alpha == 40,
+	      "the opacity can be changed");
+	app_ref_add(&a, "/refs/two.png", png2, len2, err);
+	CHECK(a.ref == 1 && has_label("two.png") && !app_on(&a, ACT_TRACE) &&
+	          a.trace_px,
+	      "a second reference is shown, the first one still traced");
+	CHECK(click(IT_BUTTON, ACT_REF_PREV, ANY) == 0 && a.ref == 0 &&
+	          app_on(&a, ACT_TRACE) && app_act(&a, ACT_REF_NEXT, 1) == 0 &&
+	          a.ref == 1,
+	      "the arrows go through them");
+	CHECK(app_act(&a, ACT_REF_DEL, 1) == 0 && a.doc->nrefs == 1 && a.ref == 0 &&
+	          app_act(&a, ACT_UNDO, 1) == 0 && a.doc->nrefs == 2,
+	      "a reference is removed, and undone");
+	app_act(&a, ACT_REF_DEL, 1);
+	ui_build(&a);
+	CHECK(!a.trace_px && !app_traced(&a), "removing the traced one ends it");
+	doc_ref_add(a.doc, "gone.png");
+	app_act(&a, ACT_REF_NEXT, 1);
+	CHECK(app_ref_wanted(&a) && !strcmp(app_ref_wanted(&a), "gone.png") &&
+	          app_ref_loaded(&a, "gone.png", NULL, 0) == 0 &&
+	          !app_ref_wanted(&a) && (it = find(IT_REF, ANY, ANY)) &&
+	          it->text == TEXT_REFS_MISSING,
+	      "a reference that cannot be read says so");
+	snprintf(a.path, sizeof(a.path), "%s", "/home/x/art.toap");
+	app_ref_file(&a, "gone.png", file, sizeof(file));
+	CHECK(!strcmp(file, "/home/x/gone.png"),
+	      "a relative path is read next to the drawing");
+	app_ref_file(&a, "C:\\pics\\a.png", file, sizeof(file));
+	CHECK(!strcmp(file, "C:\\pics\\a.png"), "a whole one as it is");
+	app_dialogs(&a, 0);
+	CHECK(!app_can(&a, ACT_REF_ADD), "without a file dialog it cannot add");
+	app_dialogs(&a, 1);
+	app_new_doc(&a, 8, 8);
+	CHECK(!app_ref_shown(&a) && !a.trace[0] && !a.ref,
+	      "a new drawing starts without them");
+	free(png);
+	free(png2);
+}
+
 int main(void) {
 	th = theme_new();
 	if (!th || theme_parse(th, theme_text, sizeof(theme_text) - 1) < 0)
@@ -905,6 +1064,7 @@ int main(void) {
 	test_export();
 	test_import();
 	test_import_ase();
+	test_refs();
 	app_free(&a);
 	app_free(&b);
 	free(th);

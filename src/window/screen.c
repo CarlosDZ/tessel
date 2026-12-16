@@ -173,6 +173,32 @@ static int screen_checker(struct screen *s, const struct scene *sc) {
 	return SDL_UpdateTexture(im->t, &r, p, w * 4) ? 0 : -1;
 }
 
+static int screen_pixels(struct screen *s, int id, const uint32_t *argb, int w,
+                         int h, uint32_t serial, SDL_ScaleMode mode) {
+	struct screen_image *im = &s->img[id];
+	SDL_Rect r = {0, 0, w, h};
+	uint32_t *p;
+	int ok;
+
+	if (!argb || w < 1 || h < 1 || (im->t && im->key[0] == serial))
+		return 0;
+	im->key[0] = serial;
+	if (screen_image(s, im, w, h) < 0 || !SDL_SetTextureScaleMode(im->t, mode))
+		goto skip;
+	if (!(p = screen_scratch(s, (size_t)w * (size_t)h)))
+		return -1;
+	for (size_t i = 0; i < (size_t)w * (size_t)h; i++)
+		p[i] = comp_premul(argb[i]);
+	ok = SDL_UpdateTexture(im->t, &r, p, w * 4);
+	s->stale = 1;
+	if (ok)
+		return 0;
+skip:
+	screen_drop(&im->t);
+	im->w = im->h = 0;
+	return 0;
+}
+
 static int screen_upload(struct screen *s) {
 	for (int i = 0; i < s->comp.ndirty; i++) {
 		struct rect d = s->comp.dirty[i];
@@ -199,6 +225,8 @@ static int screen_draw(struct screen *s) {
 		                 (float)d->dest.h};
 
 		ok = SDL_SetRenderClipRect(s->ren, &clip) &&
+		     SDL_SetTextureAlphaMod(s->img[d->image].t,
+		                            (Uint8)(255 - d->fade)) &&
 		     SDL_RenderTexture(s->ren, s->img[d->image].t, NULL, &dst);
 	}
 	ok = SDL_SetRenderClipRect(s->ren, NULL) && ok &&
@@ -227,7 +255,13 @@ int screen_frame(struct screen *s, const struct scene *sc,
 	if (screen_size(s, w, h) < 0 ||
 	    screen_view(s, SCENE_CANVAS, &s->canvas, a, sc->canvas_frame) < 0 ||
 	    screen_view(s, SCENE_PREVIEW, &s->preview, a, sc->preview_frame) < 0 ||
-	    screen_checker(s, sc) < 0)
+	    screen_checker(s, sc) < 0 ||
+	    (sc->ref && !sc->ref->bad &&
+	     screen_pixels(s, SCENE_REF, sc->ref->im.argb, sc->ref->im.w,
+	                   sc->ref->im.h, sc->ref->serial,
+	                   SDL_SCALEMODE_LINEAR) < 0) ||
+	    screen_pixels(s, SCENE_TRACE, sc->trace, sc->trace_w, sc->trace_h,
+	                  sc->trace_serial, SDL_SCALEMODE_NEAREST) < 0)
 		return -1;
 	for (int i = 0; i < COMP_IMAGES; i++) {
 		img[i][0] = s->img[i].t ? s->img[i].w : 0;

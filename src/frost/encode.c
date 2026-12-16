@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "encode.h"
+#include "png.h"
 
 #define APC "\x1b_frost "
 #define ST "\x1b\\"
@@ -169,9 +170,13 @@ static void enc_shape(struct buf *b, const struct scene *sc,
 		buf_rect(b, sc, s->r);
 		if (!s->scale)
 			return;
-		buf_fmt(b, " scale %d at", s->scale);
+		buf_str(b, " scale");
+		buf_num(b, s->scale);
+		buf_str(b, " at");
 		buf_num(b, enc_unit(s->ix - s->r.x, sc->cw));
 		buf_num(b, enc_unit(s->iy - s->r.y, sc->ch));
+		if (s->fade > 0)
+			buf_fmt(b, " alpha %d", 255 - s->fade);
 		return;
 	}
 	buf_str(b, "; rect");
@@ -240,8 +245,9 @@ void enc_ask_cell(struct buf *b) { buf_str(b, "\x1b[16t"); }
 void enc_stop(struct buf *b) {
 	buf_fmt(b,
 	        APC "image %d drop" ST APC "image %d drop" ST APC
+	            "image %d drop" ST APC "image %d drop" ST APC
 	            "image %d drop" ST APC "clear" ST,
-	        SCENE_CANVAS, SCENE_PREVIEW, SCENE_CHECKER);
+	        SCENE_CANVAS, SCENE_PREVIEW, SCENE_CHECKER, SCENE_REF, SCENE_TRACE);
 	buf_str(b, "\x1b[<u\x1b[?2004l\x1b[?1016l\x1b[?1006l\x1b[?1002l"
 	           "\x1b[?7h\x1b[0m\x1b[?25h\x1b[?1049l");
 }
@@ -402,6 +408,59 @@ static int enc_checker(struct enc *e, const struct scene *sc, struct buf *b) {
 	return 0;
 }
 
+static void enc_send(int img, const uint8_t *p, size_t n, struct buf *b) {
+	for (size_t at = 0; at < n || !at; at += ENC_PART) {
+		size_t k = n - at < ENC_PART ? n - at : ENC_PART;
+
+		buf_fmt(b, APC "image %d %s ", img, at + k < n ? "part" : "data");
+		buf_b64(b, p + at, k);
+		buf_str(b, ST);
+		if (at + k >= n)
+			break;
+	}
+}
+
+static int enc_png(int img, const uint32_t *argb, int w, int h, struct buf *b) {
+	struct png p;
+	void *out = NULL;
+	size_t len = 0;
+	int rc = png_begin(&p, w, h, NULL, 0, 0, 0);
+
+	if (rc == 0)
+		rc = png_frame(&p, NULL, argb, 0);
+	if (rc == 0)
+		rc = png_end(&p, &out, &len);
+	png_free(&p);
+	if (rc < 0)
+		return rc;
+	enc_send(img, out, len, b);
+	free(out);
+	return 0;
+}
+
+static int enc_images(struct enc *e, const struct scene *sc, struct buf *b) {
+	int sent = 0;
+
+	if (sc->ref && !sc->ref->bad && sc->ref->serial != e->ref_serial) {
+		if (sc->ref->raw)
+			enc_send(SCENE_REF, sc->ref->raw, sc->ref->nraw, b);
+		else if (enc_png(SCENE_REF, sc->ref->im.argb, sc->ref->im.w,
+		                 sc->ref->im.h, b) == -1)
+			return -1;
+		e->ref_serial = sc->ref->serial;
+		sent = 1;
+	}
+	if (sc->trace && sc->trace_serial != e->trace_serial) {
+		if (enc_png(SCENE_TRACE, sc->trace, sc->trace_w, sc->trace_h, b) == -1)
+			return -1;
+		e->trace_serial = sc->trace_serial;
+		sent = 1;
+	}
+	for (int l = 0; sent && l < SCENE_LAYERS; l++)
+		e->len[l] = 0;
+	return 0;
+}
+
 static int enc_overlap(struct rect a, struct rect b) {
 	return a.w > 0 && b.w > 0 && a.x < b.x + b.w && b.x < a.x + a.w &&
 	       a.y < b.y + b.h && b.y < a.y + a.h;
@@ -473,7 +532,7 @@ int enc_frame(struct enc *e, const struct scene *sc, const struct doc *d,
 	    enc_view(&e->preview, SCENE_PREVIEW, d, sc->preview_frame, other, b) <
 	        0)
 		return -1;
-	if (enc_checker(e, sc, b) < 0)
+	if (enc_checker(e, sc, b) < 0 || enc_images(e, sc, b) < 0)
 		return -1;
 	return enc_layers(e, sc, b) < 0 || b->failed ? -1 : 0;
 }

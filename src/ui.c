@@ -65,6 +65,7 @@ static const int ui_panel_texts[PANEL_COUNT] = {
     TEXT_PANEL_TOOLS,  TEXT_PANEL_VARIANTS, TEXT_PANEL_PROPS,
     TEXT_PANEL_COLOR,  TEXT_PANEL_PALETTE,  TEXT_PANEL_PREVIEW,
     TEXT_PANEL_LAYERS, TEXT_PANEL_ANIMS,    TEXT_PANEL_TIMELINE,
+    TEXT_PANEL_REFS,
 };
 
 static const int ui_layer_acts[] = {ACT_LAYER_NEW,
@@ -681,6 +682,41 @@ static void ui_timeline(struct app *a, struct rect b) {
 	}
 }
 
+static struct rect ui_px(const struct app *a, struct rect r) {
+	return (struct rect){r.x * a->cw, r.y * a->ch, r.w * a->cw, r.h * a->ch};
+}
+
+static const int ui_ref_acts[] = {ACT_REF_ADD,  ACT_REF_DEL, ACT_REF_PREV,
+                                  ACT_REF_NEXT, ACT_REF_FIT, ACT_REF_PICK,
+                                  ACT_TRACE,    -1};
+
+static void ui_refs(struct app *a, struct rect b) {
+	const struct doc *d = a->doc;
+	const char *path = app_ref_path(a);
+	const struct ref *r = app_ref_shown(a);
+	int y = b.y, last = b.y + b.h - 1;
+	struct item *it;
+
+	if (b.h > 2 && path) {
+		char n[32];
+
+		snprintf(n, sizeof(n), "%d/%d", a->ref + 1, d->nrefs);
+		ui_label(a, (struct rect){b.x + 1, y++, b.w - 2, 1}, -1,
+		         ui_fill(a, TEXT_REFS_TITLE, n, app_base(path)));
+	}
+	if (b.h > 5 && app_on(a, ACT_TRACE)) {
+		last--;
+		ui_slider(a, (struct rect){b.x, last, b.w, 1}, &(int){last},
+		          TEXT_REFS_OPACITY, PROP_TRACE);
+	}
+	it = ui_add(a, IT_REF, (struct rect){b.x, y, b.w, last - y});
+	it->a = r && !r->bad;
+	it->text = !path ? TEXT_REFS_NONE : r && r->bad ? TEXT_REFS_MISSING : -1;
+	it->str = path ? app_base(path) : NULL;
+	if (b.h > 1)
+		ui_buttons(a, b, b.y + b.h - 1, ui_ref_acts);
+}
+
 static void ui_panel(struct app *a, int panel, struct rect b) {
 	struct item *it;
 
@@ -715,6 +751,9 @@ static void ui_panel(struct app *a, int panel, struct rect b) {
 		break;
 	case PANEL_TIMELINE:
 		ui_timeline(a, b);
+		break;
+	case PANEL_REFS:
+		ui_refs(a, b);
 		break;
 	}
 }
@@ -1170,6 +1209,7 @@ void ui_build(struct app *a) {
 	a->idlg = a->imenu = -1;
 	if (!a->doc || a->cols < 1 || a->rows < 1)
 		return;
+	app_trace_sync(a);
 	l = &a->set.w[a->set.ws].lay;
 	layout_place(l, a->cols, a->rows, &a->place);
 	ui_menubar(a);
@@ -1366,6 +1406,22 @@ static int ui_down(struct app *a, const struct item *it, const struct pev *ev,
 		return ed_frame(e, it->a);
 	case IT_PREVIEW:
 		return app_act(a, ACT_PLAY, 1);
+	case IT_REF:
+		if (a->ref_pick && ev->button != 2)
+			return app_ref_pick(a, ui_px(a, it->r), ev->x, ev->y);
+		if (it->a) {
+			const struct ref *r = app_ref_shown(a);
+			int z, x, y;
+
+			app_ref_view(a, r, ui_px(a, it->r), &z, &x, &y);
+			a->ref_zoom = z;
+			a->ref_x = x - it->r.x * a->cw;
+			a->ref_y = y - it->r.y * a->ch;
+			a->drag = DRAG_REF;
+			a->px = ev->x;
+			a->py = ev->y;
+		}
+		return 0;
 	case IT_CANVAS:
 		if (ev->button == 2) {
 			a->drag = DRAG_PAN;
@@ -1395,6 +1451,12 @@ static int ui_move(struct app *a, const struct pev *ev, int cx, int cy) {
 	case DRAG_STROKE:
 		de = ui_ev(a, ev, EV_MOVE);
 		return ed_event(&a->ed, &de);
+	case DRAG_REF:
+		a->ref_x += ev->x - a->px;
+		a->ref_y += ev->y - a->py;
+		a->px = ev->x;
+		a->py = ev->y;
+		return 0;
 	case DRAG_PAN:
 		a->ox += ev->x - a->px;
 		a->oy += ev->y - a->py;
@@ -1469,6 +1531,11 @@ static int ui_wheel(struct app *a, const struct item *it,
 	}
 	if (!it || a->dlg != DLG_NONE)
 		return 0;
+	if (it->kind == IT_REF) {
+		for (int i = 0; i < (ev->wheel < 0 ? -ev->wheel : ev->wheel); i++)
+			app_ref_zoom(a, ui_px(a, it->r), ev->wheel > 0, ev->x, ev->y);
+		return 0;
+	}
 	if (it->kind == IT_CANVAS) {
 		int z = a->zoom;
 

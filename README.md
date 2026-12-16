@@ -41,6 +41,15 @@ clear and the rest solid. The window asks where with the file dialog; Tundra
 writes next to the drawing, as `gato.png`, `gato-walk-3.png`,
 `gato-walk-sheet.png`, `gato-sheet.png`, `gato-walk.gif` or `gato.toa`.
 
+The References panel, a tab next to Preview, shows PNG and JPEG images to draw
+from, with zoom on the wheel and a drag to move them. With its eyedropper on, a
+click takes a colour: the palette entry that matches, a new one if there is
+room, or else the nearest. Trace lays the image under the canvas at the size of
+the drawing, at the opacity of its slider, and is never saved in the drawing.
+The `.toap` keeps only the path of each image; a path without a folder is read
+next to the drawing. Images above 2048 pixels a side are shown smaller. Adding
+one needs the file dialog, so in Tundra it waits for it, as Open does.
+
 In Tundra, Tessel runs in tundra-frost 0.6_1 or later. The colours of the
 interface come from the theme of the system, `/etc/tundra/theme` and
 `~/.config/tundra/theme`, and its icons are Nerd Font symbols.

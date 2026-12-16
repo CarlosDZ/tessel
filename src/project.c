@@ -84,7 +84,7 @@ static int project_meta_in(struct doc *d, const struct ttoap *p) {
 	}
 	if (p->nrefs && !(d->refs = calloc((size_t)p->nrefs, sizeof(*d->refs))))
 		return -1;
-	d->nrefs = p->nrefs;
+	d->nrefs = d->cap_refs = p->nrefs;
 	for (int r = 0; r < p->nrefs; r++)
 		if (!(d->refs[r] = strdup(p->text + p->refs[r])))
 			return -1;

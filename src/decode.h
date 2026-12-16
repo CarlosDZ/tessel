@@ -18,7 +18,9 @@ struct image {
 };
 
 int decode_png(const void *data, size_t len);
+int decode_jpeg(const void *data, size_t len);
 int decode_image(const void *data, size_t len, struct image *im, char *err);
+int image_argb(struct image *im);
 void image_free(struct image *im);
 
 #endif

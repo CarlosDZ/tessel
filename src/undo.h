@@ -22,6 +22,8 @@ enum op_kind {
 	OP_ANIM_META,
 	OP_FRAME_MS,
 	OP_FRAME_PAL,
+	OP_REF_IN,
+	OP_REF_OUT,
 };
 
 struct stash {
@@ -83,6 +85,8 @@ void doc_frame_pal_put(struct doc *d, int f, int entry,
                        const struct doc_color *c);
 int doc_frame_ripple(struct doc *d, const struct doc_color *from,
                      const struct doc_color *to);
+void doc_ref_put(struct doc *d, int k, char *path);
+char *doc_ref_take(struct doc *d, int k);
 void doc_ramp_put(struct doc *d, int i, const struct doc_ramp *from,
                   const struct doc_ramp *to);
 void sel_copy(struct doc_sel *dst, const struct doc_sel *src);

@@ -3,8 +3,8 @@
 #include <string.h>
 
 #include "anim.c"
-#include "ase.c"
 #include "app.c"
+#include "ase.c"
 #include "decode.c"
 #include "doc.c"
 #include "encode.c"
@@ -17,6 +17,7 @@
 #include "paint.c"
 #include "png.c"
 #include "project.c"
+#include "refs.c"
 #include "scene.c"
 #include "select.c"
 #include "settings.c"
@@ -187,9 +188,13 @@ static int layer_exact(int l, int *pool) {
 				         tok[t][0] != '-')
 					*pool += (int)strlen(tok[t]);
 			if (s->kind == SC_DRAW && s->scale) {
-				long ax, ay;
+				long ax, ay, k;
 
-				if (nt != 11 || fr_number(tok[9], strlen(tok[9]), &ax) < 0 ||
+				if (nt != (s->fade > 0 ? 13 : 11) ||
+				    fr_number(tok[7], strlen(tok[7]), &k) < 0 ||
+				    k != s->scale ||
+				    (s->fade > 0 && atoi(tok[12]) != 255 - s->fade) ||
+				    fr_number(tok[9], strlen(tok[9]), &ax) < 0 ||
 				    fr_number(tok[10], strlen(tok[10]), &ay) < 0 ||
 				    r.x + fr_px(ax, sc.cw) != s->ix ||
 				    r.y + fr_px(ay, sc.ch) != s->iy)
@@ -443,11 +448,99 @@ static void test_pool(void) {
 	free(m.cell);
 }
 
+static size_t gather(int img, uint8_t *out, size_t cap) {
+	static const char abc[] =
+	    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	const char *p = b.p, *end = b.p + b.n, *body;
+	char head[32];
+	size_t len, n = 0, k;
+	uint32_t v = 0;
+	int bits = 0;
+
+	k = (size_t)snprintf(head, sizeof(head), "image %d ", img);
+	while ((p = apc_next(p, end, &body, &len))) {
+		const char *q;
+
+		if (len < k + 5 || memcmp(body, head, k) ||
+		    (memcmp(body + k, "part ", 5) && memcmp(body + k, "data ", 5)))
+			continue;
+		for (q = body + k + 5; q < body + len && *q != '='; q++) {
+			const char *at = strchr(abc, *q);
+
+			if (!at || !*q)
+				return 0;
+			v = v << 6 | (uint32_t)(at - abc);
+			if ((bits += 6) >= 8 && n < cap)
+				out[n++] = (uint8_t)(v >> (bits -= 8));
+		}
+	}
+	return n;
+}
+
+static void test_refs(void) {
+	uint32_t *px = malloc(200 * 200 * sizeof(*px)), seed = 7;
+	uint8_t *got = malloc(1 << 20);
+	char err[DOC_ERR];
+	struct png p;
+	void *png = NULL;
+	size_t len = 0, n;
+	int exact = 1, pool = 0;
+	struct image im = {0};
+
+	for (int i = 0; i < 200 * 200; i++)
+		px[i] = 0xff000000u | (seed = seed * 1103515245u + 12345u) >> 8;
+	if (png_begin(&p, 200, 200, NULL, 0, 0, 0) < 0 ||
+	    png_frame(&p, NULL, px, 0) < 0 || png_end(&p, &png, &len) < 0)
+		abort();
+	png_free(&p);
+	app_ref_add(&a, "/r/noise.png", png, len, err);
+	ui_build(&a);
+	for (int i = 0; i < a.nit; i++)
+		if (a.it[i].kind == IT_TAB &&
+		    a.set.w[a.set.ws].lay.g[a.it[i].a].tabs[a.it[i].b] == PANEL_REFS) {
+			struct pev ev;
+
+			memset(&ev, 0, sizeof(ev));
+			ev.x = a.it[i].r.x * CW;
+			ev.y = a.it[i].r.y * CH;
+			app_pointer(&a, &ev);
+			ev.kind = PEV_UP;
+			app_pointer(&a, &ev);
+			break;
+		}
+	frame();
+	n = gather(SCENE_REF, got, 1 << 20);
+	CHECK(len > ENC_PART && count_apc("image 4 part ") == 1 &&
+	          count_apc("image 4 data ") == 1 && n == len &&
+	          !memcmp(got, png, len),
+	      "a reference goes to frost as its own file, in parts");
+	CHECK(has("; draw 4 "), "and is drawn in its panel");
+	frame();
+	CHECK(count_apc("image 4 ") == 0, "it is sent once");
+	app_act(&a, ACT_TRACE, 1);
+	frame();
+	n = gather(SCENE_TRACE, got, 1 << 20);
+	CHECK(count_apc("image 5 data ") == 1 &&
+	          decode_image(got, n, &im, err) == 0 && im.w == 32 && im.h == 32,
+	      "the trace goes as a png the size of the drawing");
+	CHECK(has("; draw 5 ") && has(" alpha 128"),
+	      "drawn under the canvas, half seen");
+	for (int l = 0; l < sc.nl; l++)
+		exact &= layer_exact(l, &pool);
+	CHECK(exact, "every shape still lands on its pixels");
+	image_free(&im);
+	free(png);
+	free(got);
+	free(px);
+}
+
 static void test_stop(void) {
 	b.n = 0;
 	enc_stop(&b);
 	CHECK(count_apc("image 1 drop") == 1 && count_apc("image 2 drop") == 1 &&
-	          count_apc("clear") == 1 && has("\x1b[?1049l") && has("\x1b[<u"),
+	          count_apc("image 4 drop") == 1 &&
+	          count_apc("image 5 drop") == 1 && count_apc("clear") == 1 &&
+	          has("\x1b[?1049l") && has("\x1b[<u"),
 	      "leaving drops the images and the layers and gives the screen back");
 	b.n = 0;
 	enc_start(&b);
@@ -473,6 +566,7 @@ int main(void) {
 	test_cycle();
 	test_restack();
 	test_pool();
+	test_refs();
 	test_stop();
 	enc_free(&e);
 	scene_free(&sc);

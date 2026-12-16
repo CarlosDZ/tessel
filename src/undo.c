@@ -174,6 +174,14 @@ static void undo_op(struct doc *d, struct op *o, int forward) {
 	case OP_LAYER_NAME:
 		strcpy(d->layers[o->a].name, forward ? o->q : o->p);
 		break;
+	case OP_REF_IN:
+	case OP_REF_OUT:
+		if (forward == (o->kind == OP_REF_IN)) {
+			doc_ref_put(d, o->a, o->p);
+			o->p = NULL;
+		} else
+			o->p = doc_ref_take(d, o->a);
+		break;
 	case OP_PAL:
 		d->pal[o->a] = *(struct doc_color *)(forward ? o->q : o->p);
 		undo_pal(d, o->a);

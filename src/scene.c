@@ -337,7 +337,7 @@ static void sc_checker(struct scene *sc, struct rect r) {
 	struct sc_shape *s = sc_add(sc, SC_DRAW, r);
 
 	s->image = SCENE_CHECKER;
-	s->scale = SCENE_CHECKER_PX;
+	s->scale = SCENE_CHECKER_PX * SCENE_UNIT;
 	s->ix = r.x;
 	s->iy = r.y;
 }
@@ -353,9 +353,17 @@ static void sc_canvas(struct scene *sc, const struct app *a,
 
 	sc_blank(sc, it->r);
 	sc_checker(sc, vis);
+	if (sc->trace) {
+		s = sc_add(sc, SC_DRAW, box);
+		s->image = SCENE_TRACE;
+		s->scale = z * SCENE_UNIT;
+		s->ix = ox;
+		s->iy = oy;
+		s->fade = 255 - a->trace_alpha;
+	}
 	s = sc_add(sc, SC_DRAW, box);
 	s->image = SCENE_CANVAS;
-	s->scale = z;
+	s->scale = z * SCENE_UNIT;
 	s->ix = ox;
 	s->iy = oy;
 	if (a->grid)
@@ -404,6 +412,34 @@ static void sc_preview(struct scene *sc, const struct app *a,
 		s->image = SCENE_PREVIEW;
 		sc->preview_frame = it->a;
 	}
+}
+
+static void sc_ref(struct scene *sc, const struct app *a,
+                   const struct item *it) {
+	struct rect box = sc_px(sc, it->r);
+	struct sc_shape *s;
+	int z, x, y;
+
+	sc_blank(sc, it->r);
+	if (!it->a) {
+		if (it->text >= 0)
+			sc_center(sc,
+			          (struct rect){it->r.x, it->r.y + it->r.h / 2, it->r.w, 1},
+			          sc_tx(a, it->text), SC_DIM);
+		return;
+	}
+	sc->ref = app_ref_shown(a);
+	app_ref_view(a, sc->ref, box, &z, &x, &y);
+	sc_checker(
+	    sc,
+	    sc_clip((struct rect){x, y, (int)((long)sc->ref->im.w * z / SCENE_UNIT),
+	                          (int)((long)sc->ref->im.h * z / SCENE_UNIT)},
+	            box));
+	s = sc_add(sc, SC_DRAW, box);
+	s->image = SCENE_REF;
+	s->scale = z;
+	s->ix = x;
+	s->iy = y;
 }
 
 static void sc_item(struct scene *sc, const struct app *a,
@@ -503,6 +539,9 @@ static void sc_item(struct scene *sc, const struct app *a,
 	case IT_PREVIEW:
 		sc_preview(sc, a, it);
 		break;
+	case IT_REF:
+		sc_ref(sc, a, it);
+		break;
 	case IT_EDGE:
 		sc_fill(sc, sc_inset(sc_px(sc, r), r.w == 1 ? sc->cw / 3 : 0),
 		        sc_tone(TONE_ACCENT));
@@ -549,6 +588,11 @@ int scene_build(struct scene *sc, struct app *a) {
 	sc->ns = sc->nl = sc->dropped = 0;
 	sc->canvas_frame = a->doc ? a->ed.frame : -1;
 	sc->preview_frame = -1;
+	sc->ref = NULL;
+	sc->trace = a->trace_px;
+	sc->trace_w = a->trace_w;
+	sc->trace_h = a->trace_h;
+	sc->trace_serial = a->trace_serial;
 	sc->checker_w =
 	    (sc->cols * sc->cw + SCENE_CHECKER_PX - 1) / SCENE_CHECKER_PX;
 	sc->checker_h =

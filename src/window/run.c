@@ -27,7 +27,13 @@
 #define RUN_TEXT 256
 #define RUN_THEME_MAX (1u << 20)
 
-enum { RUN_PICK_OPEN, RUN_PICK_SAVE, RUN_PICK_THEME, RUN_PICK_EXPORT };
+enum {
+	RUN_PICK_OPEN,
+	RUN_PICK_SAVE,
+	RUN_PICK_THEME,
+	RUN_PICK_EXPORT,
+	RUN_PICK_REF
+};
 
 static struct app run_app;
 static struct scene run_scene;
@@ -231,6 +237,12 @@ static void run_pick(struct app *a, int kind) {
 		SDL_ShowSaveFileDialog(run_picked, k, run_win, &run_filter, 1,
 		                       run_where[0] ? run_where : NULL);
 		break;
+	case RUN_PICK_REF:
+		run_filter.name = text_get(&a->text, TEXT_WINDOW_IMAGES);
+		run_filter.pattern = "png;jpg;jpeg";
+		SDL_ShowOpenFileDialog(run_picked, k, run_win, &run_filter, 1, NULL,
+		                       false);
+		break;
 	case RUN_PICK_EXPORT:
 		run_filter.name = text_get(
 		    &a->text, a->exp_kind == EXPORT_GIF   ? TEXT_WINDOW_GIF_FILES
@@ -281,6 +293,36 @@ static void run_export(struct app *a, const char *path) {
 	app_export_done(a, path, rc, err);
 }
 
+static void run_ref_add(struct app *a, const char *path) {
+	char *buf, err[DOC_ERR];
+	size_t len;
+
+	if (strlen(path) >= APP_PATH ||
+	    files_read(path, FILES_MAX, &buf, &len) != FILES_OK) {
+		app_say(a, TEXT_ERR_OPEN, path, SDL_GetError());
+		return;
+	}
+	if (app_ref_add(a, path, buf, len, err) == -2)
+		app_say(a, TEXT_ERR_OPEN, path, err);
+	free(buf);
+}
+
+static void run_refs(struct app *a) {
+	const char *want;
+
+	for (int i = 0; i < 2 && (want = app_ref_wanted(a)); i++) {
+		char path[APP_PATH], file[2 * APP_PATH], *buf = NULL;
+		size_t len = 0;
+
+		snprintf(path, sizeof(path), "%s", want);
+		app_ref_file(a, path, file, sizeof(file));
+		if (files_read(file, FILES_MAX, &buf, &len) != FILES_OK)
+			buf = NULL;
+		app_ref_loaded(a, path, buf, len);
+		free(buf);
+	}
+}
+
 static void run_pick_done(struct app *a, const SDL_UserEvent *u) {
 	char *path = u->data1, *why = u->data2;
 
@@ -293,6 +335,8 @@ static void run_pick_done(struct app *a, const SDL_UserEvent *u) {
 		run_save_as(a, path);
 	else if (path && u->code == RUN_PICK_EXPORT)
 		run_export(a, path);
+	else if (path && u->code == RUN_PICK_REF)
+		run_ref_add(a, path);
 	else if (path)
 		run_view_theme(a, path);
 	SDL_free(path);
@@ -543,6 +587,9 @@ static int run_requests(struct app *a) {
 		case REQ_EXPORT:
 			run_pick(a, RUN_PICK_EXPORT);
 			break;
+		case REQ_REF_ADD:
+			run_pick(a, RUN_PICK_REF);
+			break;
 		case REQ_THEME:
 			run_pick(a, RUN_PICK_THEME);
 			break;
@@ -559,6 +606,7 @@ static int run_requests(struct app *a) {
 
 static int run_draw(struct app *a) {
 	run_title(a);
+	run_refs(a);
 	if (doc_flush(a->doc) < 0 || scene_build(&run_scene, a) < 0 ||
 	    screen_frame(&run_screen, &run_scene, a) < 0) {
 		app_say(a, TEXT_ERR_MEMORY, NULL, NULL);
