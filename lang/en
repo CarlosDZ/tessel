@@ -252,6 +252,15 @@ run {
 	open = "tessel: {1}: {2}"
 }
 
+window {
+	title = "Tessel"
+	title_file = "{1} - Tessel"
+	start = "tessel: no window: {1}"
+	font = "tessel: no font: {1}"
+	projects = "Tessel projects"
+	dialog = "The file dialog did not open: {1}"
+}
+
 err {
 	memory = "Out of memory"
 	open = "Could not open {1}: {2}"

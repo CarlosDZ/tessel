@@ -3,6 +3,10 @@
 #include "cli.h"
 #include "out.h"
 
+#ifdef TESSEL_WINDOW
+#include <SDL3/SDL_main.h>
+#endif
+
 int main(int argc, char **argv) {
 	struct cli c;
 	switch (cli_parse(argc, argv, &c)) {
@@ -19,10 +23,5 @@ int main(int argc, char **argv) {
 	case CLI_OPEN:
 		break;
 	}
-#ifdef TESSEL_WINDOW
-	fprintf(stderr, "tessel: no window yet\n");
-	return 1;
-#else
 	return out_run(c.file);
-#endif
 }

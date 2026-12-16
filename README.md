@@ -15,14 +15,20 @@ tessel --version
 In Tundra the file goes with the command: `tessel gato.toap` opens it, or
 starts a new drawing that is saved there. Tundra has no file dialog yet, so
 Open, Save as and View with another theme wait for it. In the window, without
-a file, Tessel starts a new drawing.
+a file, Tessel starts a new drawing; Open, Save as and View with another theme
+use the file dialog of the system, through xdg-desktop-portal on Linux. A name
+saved without an extension takes `.toap`.
 
 In Tundra, Tessel runs in tundra-frost 0.6_1 or later. The colours of the
 interface come from the theme of the system, `/etc/tundra/theme` and
 `~/.config/tundra/theme`, and its icons are Nerd Font symbols.
 
+The window carries the Tundra dark theme and its fonts, DejaVu Sans Mono and
+Symbols Nerd Font Mono. A `theme` file next to the settings lies over that
+theme.
+
 The settings are kept in `$XDG_CONFIG_HOME/tessel/settings`, by default
-`~/.config/tessel/settings`.
+`~/.config/tessel/settings`, and on Windows in `%APPDATA%\Tessel\settings`.
 
 ## Exit status
 
@@ -39,10 +45,16 @@ does not run in a terminal, `2` on invalid usage or, in Tundra, without a file.
 
 `make` links the tundra-libtoa and tundra-libconf of the system, or those built
 in a sibling `../tundra-libtoa` (`TOA_DEV`) and `../tundra-libconf`
-(`CONF_DEV`). The portable builds carry tundra-libtoa,
-tundra-libconf and wuffs inside: `make` downloads the versions pinned in
-`deps.mk` with `curl`, checks their SHA-256 and keeps them in `build/deps`.
-`TOA_SRC`, `CONF_SRC` and `WUFFS_SRC` point to other source trees.
+(`CONF_DEV`). The portable builds carry everything inside: `make` downloads
+the versions pinned in `deps.mk` with `curl`, checks their SHA-256 and keeps
+them in `build/deps`. `TOA_SRC`, `CONF_SRC`, `WUFFS_SRC`, `DRAW_SRC`,
+`SDL_SRC`, `PIXMAN_SRC`, `FT_SRC`, `ZLIB_SRC`, `DEJAVU_SRC` and `NERD_SRC`
+point to other source trees.
+
+SDL3 is built with CMake, so the portable builds need `cmake` and a C++
+compiler, and the Linux one the headers of X11, Wayland, xkbcommon, EGL and
+D-Bus; SDL3 loads those libraries when the window opens, if the system has
+them.
 
 ## Tests
 
@@ -50,6 +62,11 @@ tundra-libconf and wuffs inside: `make` downloads the versions pinned in
 `make check` adds the tests of the built program. `make portable-check` does
 both for the portable build, and `make windows-check-unit` runs the unit tests
 built for Windows under Wine.
+
+The unit tests of the window open it with the offscreen driver of SDL3, drive
+it with events and compare its frames with the captures in `tests/ref`; a
+frame that differs is left next to the test. `TESSEL_REF=write` writes the
+captures again.
 
 ## Languages
 
@@ -62,5 +79,18 @@ language has every text once, and that no text of the interface is in the code.
 
 ## License
 
-GPL-3.0-or-later.
+GPL-3.0-or-later. The portable builds carry, each under its own license:
+
+| Component | License |
+|-----------|---------|
+| tundra-libtoa, tundra-libconf, tundra-libdraw | GPL-3.0-or-later |
+| SDL3, zlib | zlib |
+| pixman | MIT |
+| FreeType | FreeType License |
+| wuffs | Apache-2.0 |
+| DejaVu fonts | Bitstream Vera license, changes in the public domain |
+| Symbols Nerd Font | MIT, and the licenses of the icon sets it gathers |
+
+Portions of this software are copyright © 2026 The FreeType Project
+(https://freetype.org). All rights reserved.
 
