@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Tessel
+GenericName=Pixel Art Editor
+GenericName[es]=Editor de pixel art
+Comment=Draw and animate toa drawings
+Comment[es]=Dibuja y anima dibujos toa
+Exec=tessel %f
+Icon=tessel
+Terminal=false
+StartupWMClass=tessel
+Categories=Graphics;2DGraphics;RasterGraphics;
+MimeType=application/x-tessel-project;image/x-toa;
+Keywords=pixel;sprite;animation;toa;

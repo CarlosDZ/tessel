@@ -647,6 +647,8 @@ static int run_loop(struct app *a) {
 
 static int run_window(struct app *a) {
 	SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
+	SDL_SetAppMetadata(text_get(&a->text, TEXT_WINDOW_TITLE), TESSEL_VERSION,
+	                   "tessel");
 	if (!SDL_Init(SDL_INIT_VIDEO)) {
 		run_say(a, TEXT_WINDOW_START, SDL_GetError(), NULL);
 		return -1;

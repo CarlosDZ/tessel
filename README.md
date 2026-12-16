@@ -82,6 +82,7 @@ does not run in a terminal, `2` on invalid usage or, in Tundra, without a file.
 | `make portable` | `build/portable/tessel`, the window for other Linux systems |
 | `make windows` | `build/windows/tessel.exe` with MinGW-w64, without DLLs |
 | `make windows-dist` | the zip and the installer, `build/windows/tessel-<version>-windows-x64.zip` and `-setup.exe` |
+| `make linux-dist` | `build/portable/tessel-<version>-linux-x64.tar.gz`, with `install.sh` |
 
 `make` links zlib and the tundra-libtoa and tundra-libconf of the system, or
 those built in a sibling `../tundra-libtoa` (`TOA_DEV`) and `../tundra-libconf`
@@ -96,6 +97,11 @@ administrator, in `%LOCALAPPDATA%\Programs\Tessel`, with an entry in the Start
 menu, `.toap` and `.toa` files opening in Tessel, and an uninstaller. The zip runs without
 installing. Both carry the licenses in `licenses`. `make windows-dist` needs
 `zip` and `makensis` from NSIS (`MAKENSIS`).
+
+The tar.gz runs where it is unpacked. Its `install.sh` installs it for the
+user in `~/.local`: the program in `~/.local/bin`, and the menu entry, the
+icon and the file types in `~/.local/share`, so `.toap` and `.toa` files open
+in Tessel; `install.sh -u` takes it away. The settings stay.
 
 SDL3 is built with CMake, so the portable builds need `cmake` and a C++
 compiler, and the Linux one the headers of X11, Wayland, xkbcommon, EGL and

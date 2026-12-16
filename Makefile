@@ -273,21 +273,43 @@ windows:
 windows-dist:
 	$(MAKE) $(WINDOWS) dist-windows
 
+define licenses
+	mkdir -p $(1)/licenses
+	cp LICENSE $(1)/LICENSE.txt
+	cp pkg/licenses.txt $(1)/licenses/README.txt
+	cp $(SDL_SRC)/LICENSE.txt $(1)/licenses/SDL3.txt
+	cp $(PIXMAN_SRC)/COPYING $(1)/licenses/pixman.txt
+	cp $(FT_SRC)/docs/FTL.TXT $(1)/licenses/FreeType.txt
+	cp $(ZLIB_SRC)/LICENSE $(1)/licenses/zlib.txt
+	cp $(WUFFS_LICENSE)/LICENSE $(1)/licenses/wuffs.txt
+	cp $(DEJAVU_SRC)/LICENSE $(1)/licenses/DejaVu.txt
+	cat $(NERD_SRC)/LICENSE $(NERD_SRC)/README.md \
+		> $(1)/licenses/SymbolsNerdFont.txt
+endef
+
+LINUX_DIST = tessel-$(VERSION)-linux-x64
+LINUX_FILES = pkg/linux/install.sh pkg/linux/tessel.desktop \
+              pkg/linux/tessel.xml pkg/linux/tessel.png
+
+linux-dist:
+	$(MAKE) $(PORTABLE) dist-linux
+
+dist-linux: $(TARGET) $(WUFFS_LICENSE) LICENSE pkg/licenses.txt $(LINUX_FILES)
+	rm -rf $(STAGE) $(BUILD)/$(LINUX_DIST).tar.gz
+	mkdir -p $(STAGE)/$(LINUX_DIST)
+	$(call licenses,$(STAGE)/$(LINUX_DIST))
+	cp $(TARGET) $(STAGE)/$(LINUX_DIST)/tessel
+	strip $(STAGE)/$(LINUX_DIST)/tessel
+	cp $(LINUX_FILES) $(STAGE)/$(LINUX_DIST)/
+	chmod 755 $(STAGE)/$(LINUX_DIST)/install.sh
+	tar -C $(STAGE) --owner=0 --group=0 --numeric-owner \
+		-czf $(BUILD)/$(LINUX_DIST).tar.gz $(LINUX_DIST)
+
 dist-windows: $(TARGET) $(WUFFS_LICENSE) LICENSE pkg/licenses.txt \
 		pkg/windows/tessel.nsi pkg/windows/tessel.ico
 	rm -rf $(STAGE) $(BUILD)/$(DIST).zip $(BUILD)/$(DIST)-setup.exe
-	mkdir -p $(STAGE)/licenses
+	$(call licenses,$(STAGE))
 	cp $(TARGET) $(STAGE)/tessel.exe
-	cp LICENSE $(STAGE)/LICENSE.txt
-	cp pkg/licenses.txt $(STAGE)/licenses/README.txt
-	cp $(SDL_SRC)/LICENSE.txt $(STAGE)/licenses/SDL3.txt
-	cp $(PIXMAN_SRC)/COPYING $(STAGE)/licenses/pixman.txt
-	cp $(FT_SRC)/docs/FTL.TXT $(STAGE)/licenses/FreeType.txt
-	cp $(ZLIB_SRC)/LICENSE $(STAGE)/licenses/zlib.txt
-	cp $(WUFFS_LICENSE)/LICENSE $(STAGE)/licenses/wuffs.txt
-	cp $(DEJAVU_SRC)/LICENSE $(STAGE)/licenses/DejaVu.txt
-	cat $(NERD_SRC)/LICENSE $(NERD_SRC)/README.md \
-		> $(STAGE)/licenses/SymbolsNerdFont.txt
 	cd $(STAGE) && zip -qrX9 ../$(DIST).zip .
 	$(MAKENSIS) -V2 -DVERSION=$(VERSION) -DVERSION4=$(subst _,.,$(VERSION)).0 \
 		-DSTAGE=$$(realpath -m --relative-to=pkg/windows $(STAGE)) \
@@ -348,7 +370,7 @@ fuzz: $(FUZZ_BUILD)/fuzz-ase $(FUZZ_BUILD)/seed-ase
 		-max_len=8192 -artifact_prefix=$(FUZZ_BUILD)/ $(FUZZ_BUILD)/corpus
 
 .PHONY: all portable portable-check windows windows-check windows-check-unit \
-	windows-dist dist-windows install uninstall clean check check-unit fuzz
+	windows-dist dist-windows linux-dist dist-linux install uninstall clean check check-unit fuzz
 
 PREFIX ?= /usr
 DESTDIR ?=
