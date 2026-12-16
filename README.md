@@ -140,6 +140,25 @@ as a pull request. `{1}` to `{9}` stand for what the program puts in, and stay.
 Latin, Greek and Cyrillic scripts are drawn. `make check-unit` checks that each
 language has every text once, and that no text of the interface is in the code.
 
+## Code signing policy
+
+The Windows releases are to be signed through the SignPath Foundation: free
+code signing provided by [SignPath.io](https://about.signpath.io), certificate
+by [SignPath Foundation](https://signpath.org). Until it is granted, they come
+unsigned.
+
+Every signed file is built by GitHub Actions from this repository, and each
+signing request is approved by hand.
+
+| Role | Members |
+|------|---------|
+| Committers and reviewers | [CarlosDZ](https://github.com/CarlosDZ) |
+| Approvers | [CarlosDZ](https://github.com/CarlosDZ) |
+
+Privacy: this program will not transfer any information to other networked
+systems unless specifically requested by the user or the person installing or
+operating it. Tessel does not use the network.
+
 ## License
 
 GPL-3.0-or-later. The portable builds carry, each under its own license:
