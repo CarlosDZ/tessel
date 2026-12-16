@@ -6,7 +6,7 @@ found=0
 for f in "$dir"/*.c "$dir"/*.h; do
 	[ -e "$f" ] || continue
 	case ${f##*/} in
-	cli.c | main.c) continue ;;
+	cli.c | main.c | encode.c | env.c) continue ;;
 	esac
 	out=$(LC_ALL=C awk '
 	function flush() {

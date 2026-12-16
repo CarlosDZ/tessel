@@ -12,11 +12,22 @@ tessel [file]
 tessel --version
 ```
 
-Without a file, Tessel starts a new drawing.
+In Tundra the file goes with the command: `tessel gato.toap` opens it, or
+starts a new drawing that is saved there. Tundra has no file dialog yet, so
+Open, Save as and View with another theme wait for it. In the window, without
+a file, Tessel starts a new drawing.
+
+In Tundra, Tessel runs in tundra-frost 0.6_1 or later. The colours of the
+interface come from the theme of the system, `/etc/tundra/theme` and
+`~/.config/tundra/theme`, and its icons are Nerd Font symbols.
+
+The settings are kept in `$XDG_CONFIG_HOME/tessel/settings`, by default
+`~/.config/tessel/settings`.
 
 ## Exit status
 
-`0` on success, `1` when it cannot open what was asked, `2` on invalid usage.
+`0` on success, `1` when it cannot open what was asked or, in Tundra, when it
+does not run in a terminal, `2` on invalid usage or, in Tundra, without a file.
 
 ## Building
 

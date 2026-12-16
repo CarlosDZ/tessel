@@ -1,6 +1,7 @@
 #include <stdio.h>
 
 #include "cli.h"
+#include "out.h"
 
 int main(int argc, char **argv) {
 	struct cli c;
@@ -18,7 +19,10 @@ int main(int argc, char **argv) {
 	case CLI_OPEN:
 		break;
 	}
-	fprintf(stderr, "tessel: no editor yet\n");
+#ifdef TESSEL_WINDOW
+	fprintf(stderr, "tessel: no window yet\n");
 	return 1;
+#else
+	return out_run(c.file);
+#endif
 }
-

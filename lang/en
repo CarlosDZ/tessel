@@ -246,6 +246,12 @@ status {
 	count = "{1}×"
 }
 
+run {
+	tty = "tessel: the input and the output have to be a terminal"
+	file = "tessel: in Tundra the file goes with the command: tessel name.toap"
+	open = "tessel: {1}: {2}"
+}
+
 err {
 	memory = "Out of memory"
 	open = "Could not open {1}: {2}"

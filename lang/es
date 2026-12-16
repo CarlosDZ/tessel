@@ -246,6 +246,12 @@ status {
 	count = "{1}×"
 }
 
+run {
+	tty = "tessel: la entrada y la salida tienen que ser un terminal"
+	file = "tessel: en Tundra el fichero va con la orden: tessel nombre.toap"
+	open = "tessel: {1}: {2}"
+}
+
 err {
 	memory = "No queda memoria"
 	open = "No se pudo abrir {1}: {2}"

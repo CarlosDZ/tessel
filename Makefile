@@ -10,10 +10,13 @@ endif
 
 include deps.mk
 
+SYSCONFDIR ?= /etc
+
 TUNDRA_STD  = -std=c11
 TUNDRA_DEFS = -D_GNU_SOURCE -DTESSEL_VERSION=\"$(VERSION)\"
 TUNDRA_DEFS += $(if $(filter window,$(OUT)),-DTESSEL_WINDOW,-DTESSEL_FROST)
-TUNDRA_INC  = -Isrc -I$(BUILD)/gen
+TUNDRA_DEFS += -DTESSEL_SYSCONF=\"$(SYSCONFDIR)\"
+TUNDRA_INC  = -Isrc -Isrc/$(OUT) -I$(BUILD)/gen
 TUNDRA_LINK =
 TUNDRA_LIBS =
 
@@ -49,8 +52,8 @@ CONF_OBJS = $(BUILD)/lib/conf/parse.o
 LIB_OBJS = $(TOA_OBJS) $(CONF_OBJS)
 endif
 
-SRCS = $(wildcard src/*.c)
-HDRS = $(wildcard src/*.h)
+SRCS = $(wildcard src/*.c src/$(OUT)/*.c)
+HDRS = $(wildcard src/*.h src/$(OUT)/*.h)
 GEN = $(BUILD)/gen
 LANGS = lang/en $(filter-out lang/en,$(sort $(wildcard lang/*)))
 GENS = $(GEN)/text-ids.h $(GEN)/text-langs.c
@@ -127,7 +130,8 @@ clean:
 
 TEST_BUILD = $(BUILD)/test
 UNIT_FLAGS ?= -g -fsanitize=address,undefined -fno-omit-frame-pointer
-UNIT_TESTS = $(patsubst tests/unit/%.c,$(TEST_BUILD)/unit/%$(EXE),$(wildcard tests/unit/*.c))
+UNIT_TESTS = $(patsubst tests/unit/%.c,$(TEST_BUILD)/unit/%$(EXE),\
+             $(wildcard tests/unit/*.c tests/unit/$(OUT)/*.c))
 TEST_RUN ?=
 
 $(TEST_BUILD)/unit/%$(EXE): tests/unit/%.c $(wildcard tests/unit/*.h) \
@@ -137,12 +141,13 @@ $(TEST_BUILD)/unit/%$(EXE): tests/unit/%.c $(wildcard tests/unit/*.h) \
 		$(TUNDRA_DEFS) $(TUNDRA_LINK) -o $@ $< $(LIB_OBJS) $(TUNDRA_LIBS)
 
 check-unit: $(UNIT_TESTS)
-	@rc=0; sh tests/no-text.sh src || rc=1; \
+	@rc=0; for d in src $(wildcard src/$(OUT)); do \
+		sh tests/no-text.sh $$d || rc=1; done; \
 		for t in $(UNIT_TESTS); do echo "# $$t"; \
 		$(TEST_ENV) $(TEST_RUN) $$t || rc=1; done; exit $$rc
 
 check: check-unit $(TARGET)
-	@$(TEST_ENV) TESSEL=./$(TARGET) sh tests/sys/run.sh
+	@$(TEST_ENV) TESSEL=./$(TARGET) OUT=$(OUT) sh tests/sys/run.sh
 
 .PHONY: all portable portable-check windows windows-check-unit install \
 	uninstall clean check check-unit
