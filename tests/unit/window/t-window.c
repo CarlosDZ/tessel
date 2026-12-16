@@ -306,6 +306,7 @@ int main(int argc, char **argv) {
 #endif
 	SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
 	SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
+	SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0");
 	run_hooks = &hooks;
 	test_start();
 	test_idle();
