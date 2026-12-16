@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "export.h"
 
 #define SEP LAYOUT_SEP
 
@@ -11,8 +12,8 @@ static const int ui_menu_texts[MENU_COUNT] = {
     TEXT_MENU_LAYER, TEXT_MENU_ANIM, TEXT_MENU_HELP,
 };
 
-static const int ui_menu_file[] = {ACT_NEW, ACT_OPEN, ACT_SAVE, ACT_SAVE_AS,
-                                   SEP,     ACT_QUIT, -1};
+static const int ui_menu_file[] = {ACT_NEW,    ACT_OPEN, ACT_SAVE, ACT_SAVE_AS,
+                                   ACT_EXPORT, SEP,      ACT_QUIT, -1};
 static const int ui_menu_edit[] = {
     ACT_UNDO,  ACT_REDO,     SEP,        ACT_CUT,        ACT_COPY,
     ACT_PASTE, ACT_CLEAR,    SEP,        ACT_SELECT_ALL, ACT_SELECT_NONE,
@@ -1065,6 +1066,34 @@ static void ui_dialog(struct app *a) {
 		ui_ok_cancel(a, b, CMD_OK, TEXT_DIALOG_OK);
 		break;
 	}
+	case DLG_EXPORT: {
+		static const int kinds[] = {EXPORT_PNG, EXPORT_SHEET, EXPORT_GIF,
+		                            EXPORT_APNG, EXPORT_TOA};
+		static const int kind_texts[] = {TEXT_DIALOG_PNG, TEXT_DIALOG_SHEET,
+		                                 TEXT_DIALOG_GIF, TEXT_DIALOG_APNG,
+		                                 TEXT_DIALOG_TOA};
+		static const int alls[] = {0, 1};
+		static const int all_texts[] = {TEXT_DIALOG_SHEET_ANIM,
+		                                TEXT_DIALOG_SHEET_ALL};
+		int sheet = a->exp_kind == EXPORT_SHEET;
+		struct rect c;
+
+		b = ui_box(a, 56, 7 + sheet + a->nfields);
+		ui_area(a, b, AREA_DIALOG);
+		ui_label(a, (struct rect){b.x + 2, b.y + 1, b.w - 4, 1},
+		         TEXT_DIALOG_EXPORT, NULL);
+		y = b.y + 3;
+		c = (struct rect){b.x + 2, y, b.w - 4, b.h - 5};
+		ui_choices(a, c, &y, PROP_EXPORT_KIND, kinds, kind_texts, EXPORT_KINDS);
+		if (sheet)
+			ui_choices(a, c, &y, PROP_EXPORT_ALL, alls, all_texts, 2);
+		if (a->nfields > 0)
+			ui_field(a, b, y++, TEXT_DIALOG_SCALE, 0);
+		if (a->nfields > 1)
+			ui_field(a, b, y++, TEXT_DIALOG_COLUMNS, 1);
+		ui_ok_cancel(a, b, CMD_OK, TEXT_DIALOG_EXPORT);
+		break;
+	}
 	case DLG_DISCARD:
 		b = ui_box(a, 56, 6);
 		ui_area(a, b, AREA_DIALOG);
@@ -1196,7 +1225,7 @@ static int ui_dialog_click(struct app *a, const struct item *it, int x) {
 		return 0;
 	case IT_CHOICE:
 		app_set_prop(a, it->a, it->b);
-		if (it->a != PROP_DIR)
+		if (it->a < PROP_DIR)
 			a->req = REQ_SETTINGS;
 		return 0;
 	case IT_CHECK:

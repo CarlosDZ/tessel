@@ -321,6 +321,22 @@ static void run_save(struct app *a) {
 	free(buf);
 }
 
+static void run_export(struct app *a) {
+	char path[APP_PATH], err[DOC_ERR];
+	void *buf;
+	size_t len;
+	int rc;
+
+	app_export_name(a, path, sizeof(path));
+	rc = app_export(a, &buf, &len, err);
+	if (rc == 0 && run_write(path, buf, len) < 0) {
+		rc = -2;
+		snprintf(err, sizeof(err), "%s", strerror(errno));
+	}
+	free(buf);
+	app_export_done(a, path, rc, err);
+}
+
 static void run_event(struct app *a, struct in_event *ev) {
 	switch (ev->kind) {
 	case IN_KEY:
@@ -349,6 +365,9 @@ static int run_requests(struct app *a) {
 			return 0;
 		case REQ_SAVE:
 			run_save(a);
+			break;
+		case REQ_EXPORT:
+			run_export(a);
 			break;
 		case REQ_SETTINGS:
 			run_save_settings(a);

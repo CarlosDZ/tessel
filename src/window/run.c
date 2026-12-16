@@ -9,6 +9,7 @@
 #include "app.h"
 #include "embed.h"
 #include "env.h"
+#include "export.h"
 #include "files.h"
 #include "input.h"
 #include "out.h"
@@ -26,7 +27,7 @@
 #define RUN_TEXT 256
 #define RUN_THEME_MAX (1u << 20)
 
-enum { RUN_PICK_OPEN, RUN_PICK_SAVE, RUN_PICK_THEME };
+enum { RUN_PICK_OPEN, RUN_PICK_SAVE, RUN_PICK_THEME, RUN_PICK_EXPORT };
 
 static struct app run_app;
 static struct scene run_scene;
@@ -228,6 +229,16 @@ static void run_pick(struct app *a, int kind) {
 		SDL_ShowSaveFileDialog(run_picked, k, run_win, &run_filter, 1,
 		                       run_where[0] ? run_where : NULL);
 		break;
+	case RUN_PICK_EXPORT:
+		run_filter.name = text_get(
+		    &a->text, a->exp_kind == EXPORT_GIF   ? TEXT_WINDOW_GIF_FILES
+		              : a->exp_kind == EXPORT_TOA ? TEXT_WINDOW_TOA_FILES
+		                                          : TEXT_WINDOW_PNG_FILES);
+		run_filter.pattern = export_ext(a->exp_kind);
+		app_export_name(a, run_where, sizeof(run_where));
+		SDL_ShowSaveFileDialog(run_picked, k, run_win, &run_filter, 1,
+		                       run_where);
+		break;
 	default:
 		SDL_ShowOpenFileDialog(run_picked, k, run_win, NULL, 0, NULL, false);
 		break;
@@ -248,6 +259,26 @@ static void run_save_as(struct app *a, const char *path) {
 	run_save(a, path);
 }
 
+static void run_export(struct app *a, const char *path) {
+	char named[APP_PATH], err[DOC_ERR];
+	const char *base = env_base(path);
+	void *buf;
+	size_t len;
+	int rc;
+
+	if (!strchr(base, '.') &&
+	    snprintf(named, sizeof(named), "%s.%s", path, export_ext(a->exp_kind)) <
+	        (int)sizeof(named))
+		path = named;
+	rc = app_export(a, &buf, &len, err);
+	if (rc == 0 && files_write(path, buf, len) < 0) {
+		rc = -2;
+		snprintf(err, sizeof(err), "%s", SDL_GetError());
+	}
+	free(buf);
+	app_export_done(a, path, rc, err);
+}
+
 static void run_pick_done(struct app *a, const SDL_UserEvent *u) {
 	char *path = u->data1, *why = u->data2;
 
@@ -258,6 +289,8 @@ static void run_pick_done(struct app *a, const SDL_UserEvent *u) {
 		run_load(a, path, 0);
 	else if (path && u->code == RUN_PICK_SAVE)
 		run_save_as(a, path);
+	else if (path && u->code == RUN_PICK_EXPORT)
+		run_export(a, path);
 	else if (path)
 		run_view_theme(a, path);
 	SDL_free(path);
@@ -503,6 +536,9 @@ static int run_requests(struct app *a) {
 			break;
 		case REQ_SAVE_AS:
 			run_pick(a, RUN_PICK_SAVE);
+			break;
+		case REQ_EXPORT:
+			run_pick(a, RUN_PICK_EXPORT);
 			break;
 		case REQ_THEME:
 			run_pick(a, RUN_PICK_THEME);

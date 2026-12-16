@@ -27,7 +27,7 @@ TARGET ?= tessel
 EXE ?=
 
 ifeq ($(OUT),frost)
-TUNDRA_LIBS = -ltundra-toa -ltundra-conf
+TUNDRA_LIBS = -ltundra-toa -ltundra-conf -lz
 TOA_DEV ?= $(wildcard ../tundra-libtoa)
 CONF_DEV ?= $(wildcard ../tundra-libconf)
 DEV_BUILDS  = $(foreach d,$(TOA_DEV) $(CONF_DEV),$(abspath $(d))/build)
@@ -57,7 +57,7 @@ SDL_PREFIX = $(BUILD)/sdl
 SDL_LIB = $(SDL_PREFIX)/lib/libSDL3.a
 PIXMAN_GEN = $(BUILD)/gen/pixman
 TUNDRA_INC += -I$(TOA_SRC)/include -I$(CONF_SRC)/include -I$(DRAW_SRC)/include \
-              -I$(SDL_PREFIX)/include
+              -I$(SDL_PREFIX)/include -I$(ZLIB_SRC) -isystem $(WUFFS_SRC)
 LIB_INC  = -I$(TOA_SRC)/include -I$(TOA_SRC)/src -I$(CONF_SRC)/include \
            -I$(DRAW_SRC)/include -I$(DRAW_SRC)/src -I$(PIXMAN_SRC)/pixman \
            -I$(PIXMAN_GEN) -I$(FT_SRC)/include -I$(ZLIB_SRC) -isystem $(WUFFS_SRC)
@@ -159,6 +159,7 @@ $(TOA_OBJS): $(BUILD)/lib/toa/%.o: | $(FETCHED)
 	@mkdir -p $(dir $@)
 	$(CC) $(TUNDRA_STD) $(CPPFLAGS) $(CFLAGS) -Wno-attributes $(LIB_INC) \
 		$(LIB_DEFS) -MMD -MP -c $(TOA_SRC)/src/$*.c -o $@
+	$(if $(filter png,$*),$(OBJCOPY) --keep-global-symbol=toa_png_decode $@)
 
 $(CONF_OBJS): $(BUILD)/lib/conf/%.o: | $(FETCHED)
 	@mkdir -p $(dir $@)
@@ -313,7 +314,7 @@ TEST_RUN ?=
 $(TEST_BUILD)/unit/%$(EXE): tests/unit/%.c $(wildcard tests/unit/*.h) \
 		$(SRCS) $(HDRS) $(GENS) $(LIB_OBJS) | $(FETCHED) $(SDL_LIB)
 	@mkdir -p $(dir $@)
-	$(CC) $(TUNDRA_STD) $(CFLAGS) $(UNIT_FLAGS) $(TUNDRA_INC) -Itests/unit \
+	$(CC) $(TUNDRA_STD) $(CPPFLAGS) $(CFLAGS) $(UNIT_FLAGS) $(TUNDRA_INC) -Itests/unit \
 		$(TUNDRA_DEFS) $(TUNDRA_LINK) -o $@ $< $(LIB_OBJS) $(TUNDRA_LIBS)
 
 check-unit: $(UNIT_TESTS)

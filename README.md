@@ -19,6 +19,13 @@ a file, Tessel starts a new drawing; Open, Save as and View with another theme
 use the file dialog of the system, through xdg-desktop-portal on Linux. A name
 saved without an extension takes `.toap`.
 
+Export writes a frame as PNG, a sheet of the frames of an animation, or of all
+of them a row each, as PNG, an animation as GIF or APNG, and the drawing as
+`.toa`, at a scale of 1 to 16. A GIF has no half alpha: a colour under half is
+clear and the rest solid. The window asks where with the file dialog; Tundra
+writes next to the drawing, as `gato.png`, `gato-walk-3.png`,
+`gato-walk-sheet.png`, `gato-sheet.png`, `gato-walk.gif` or `gato.toa`.
+
 In Tundra, Tessel runs in tundra-frost 0.6_1 or later. The colours of the
 interface come from the theme of the system, `/etc/tundra/theme` and
 `~/.config/tundra/theme`, and its icons are Nerd Font symbols.
@@ -49,9 +56,9 @@ does not run in a terminal, `2` on invalid usage or, in Tundra, without a file.
 | `make windows` | `build/windows/tessel.exe` with MinGW-w64, without DLLs |
 | `make windows-dist` | the zip and the installer, `build/windows/tessel-<version>-windows-x64.zip` and `-setup.exe` |
 
-`make` links the tundra-libtoa and tundra-libconf of the system, or those built
-in a sibling `../tundra-libtoa` (`TOA_DEV`) and `../tundra-libconf`
-(`CONF_DEV`). The portable builds carry everything inside: `make` downloads
+`make` links zlib and the tundra-libtoa and tundra-libconf of the system, or
+those built in a sibling `../tundra-libtoa` (`TOA_DEV`) and `../tundra-libconf`
+(`CONF_DEV`); its unit tests need the header of wuffs. The portable builds carry everything inside: `make` downloads
 the versions pinned in `deps.mk` with `curl`, checks their SHA-256 and keeps
 them in `build/deps`. `TOA_SRC`, `CONF_SRC`, `WUFFS_SRC`, `DRAW_SRC`,
 `SDL_SRC`, `PIXMAN_SRC`, `FT_SRC`, `ZLIB_SRC`, `DEJAVU_SRC` and `NERD_SRC`

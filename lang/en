@@ -17,6 +17,7 @@ act {
 	open = "Open…"
 	save = "Save"
 	save_as = "Save as…"
+	export = "Export…"
 	quit = "Quit"
 	undo = "Undo"
 	redo = "Redo"
@@ -180,6 +181,16 @@ dialog {
 	discard_yes = "Discard"
 	untitled = "Untitled"
 	about = "Pixel art and animation editor for toa drawings, version {1}"
+	export = "Export"
+	png = "PNG"
+	sheet = "Sheet"
+	gif = "GIF"
+	apng = "APNG"
+	toa = "toa"
+	sheet_anim = "This animation"
+	sheet_all = "All, one row each"
+	scale = "Scale"
+	columns = "Columns"
 }
 
 settings {
@@ -244,6 +255,7 @@ status {
 	frame = "Frame {1} of {2}"
 	tiles = "{1} tiles"
 	count = "{1}×"
+	exported = "Exported {1}"
 }
 
 run {
@@ -258,6 +270,9 @@ window {
 	start = "tessel: no window: {1}"
 	font = "tessel: no font: {1}"
 	projects = "Tessel projects"
+	png_files = "PNG images"
+	gif_files = "GIF animations"
+	toa_files = "toa drawings"
 	dialog = "The file dialog did not open: {1}"
 }
 
@@ -265,6 +280,10 @@ err {
 	memory = "Out of memory"
 	open = "Could not open {1}: {2}"
 	save = "Could not save {1}: {2}"
+	export = "Could not export {1}: {2}"
+	export_size = "The image would be too big"
+	scale = "The scale goes from 1 to 16"
+	columns = "Columns go from 1 to 65535"
 	theme = "{1}, line {2}: {3}"
 	theme_block = "a theme file has no blocks"
 	theme_color = "a color is RRGGBB, then an alpha of 0 to 255"

@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "export.h"
 
 static const int app_groups[TG_COUNT][3] = {
     {TOOL_PENCIL, TOOL_DITHER, TOOL_SHADE},
@@ -105,6 +106,7 @@ int app_init(struct app *a, const char *settings, size_t len) {
 	a->fit = 1;
 	a->dir = 1;
 	a->dialogs = 1;
+	a->exp_scale = 1;
 	settings_init(&a->set);
 	if (settings && settings_read(&a->set, settings, len) < 0) {
 		bad = a->set;
@@ -320,6 +322,14 @@ static void app_unique(const struct doc *d, const char *stem, char *out,
 	}
 }
 
+static void app_export_fields(struct app *a) {
+	a->nfields = a->exp_kind == EXPORT_TOA                    ? 0
+	             : a->exp_kind == EXPORT_SHEET && !a->exp_all ? 2
+	                                                          : 1;
+	if (a->focus >= a->nfields)
+		a->focus = 0;
+}
+
 int app_dialog(struct app *a, int dlg, int target) {
 	struct doc *d = a->doc;
 	char num[16], name[DOC_LABEL + 1];
@@ -365,6 +375,14 @@ int app_dialog(struct app *a, int dlg, int target) {
 		a->nfields = 2;
 		a->dir = 1;
 		a->ramp = a->ed.ramp < 0 ? 0 : a->ed.ramp;
+		break;
+	case DLG_EXPORT:
+		snprintf(num, sizeof(num), "%d", a->exp_scale);
+		app_field_set(&a->field[0], num, 1);
+		snprintf(num, sizeof(num), "%d",
+		         app_anim(a) < 0 ? 1 : d->anims[app_anim(a)].n);
+		app_field_set(&a->field[1], num, 1);
+		app_export_fields(a);
 		break;
 	case DLG_SETTINGS:
 		if (a->back != DLG_SETTINGS)
@@ -459,6 +477,18 @@ static int app_ok(struct app *a) {
 		e->frame = d->anims[rc].first;
 		rc = 0;
 		break;
+	case DLG_EXPORT:
+		if (a->nfields > 0 &&
+		    app_field_int(&a->field[0], 1, EXPORT_SCALE_MAX, &w) < 0)
+			return app_fail(a, -2, TEXT_ERR_SCALE);
+		if (a->nfields > 1 &&
+		    app_field_int(&a->field[1], 1, UINT16_MAX, &h) < 0)
+			return app_fail(a, -2, TEXT_ERR_COLUMNS);
+		if (a->nfields > 0)
+			a->exp_scale = w;
+		a->exp_cols = a->nfields > 1 ? h : 0;
+		app_close(a);
+		return app_request(a, REQ_EXPORT);
 	case DLG_DISCARD:
 		app_close(a);
 		a->forced = 1;
@@ -884,6 +914,8 @@ static int app_run(struct app *a, int act, int count) {
 		return app_request(a, a->path[0] ? REQ_SAVE : REQ_SAVE_AS);
 	case ACT_SAVE_AS:
 		return app_request(a, REQ_SAVE_AS);
+	case ACT_EXPORT:
+		return app_dialog(a, DLG_EXPORT, 0);
 	case ACT_QUIT:
 		return app_guard(a, act) ? 0 : app_request(a, REQ_QUIT);
 	case ACT_UNDO:
@@ -1142,6 +1174,10 @@ static void app_prop_name(int prop, int *lo, int *hi) {
 		*lo = -1;
 		*hi = 1;
 		return;
+	case PROP_EXPORT_KIND:
+		*lo = 0;
+		*hi = EXPORT_KINDS - 1;
+		return;
 	default:
 		*lo = 0;
 		*hi = 1;
@@ -1205,6 +1241,10 @@ int app_prop(const struct app *a, int prop) {
 		return a->set.tilt;
 	case PROP_DIR:
 		return a->dir;
+	case PROP_EXPORT_KIND:
+		return a->exp_kind;
+	case PROP_EXPORT_ALL:
+		return a->exp_all;
 	}
 	return 0;
 }
@@ -1296,6 +1336,14 @@ int app_set_prop(struct app *a, int prop, int v) {
 		break;
 	case PROP_DIR:
 		a->dir = v;
+		break;
+	case PROP_EXPORT_KIND:
+		a->exp_kind = v;
+		app_export_fields(a);
+		break;
+	case PROP_EXPORT_ALL:
+		a->exp_all = v;
+		app_export_fields(a);
 		break;
 	}
 	app_pen(a);
@@ -1455,4 +1503,54 @@ void app_saved(struct app *a, const char *path) {
 
 size_t app_settings(const struct app *a, char *out, size_t n) {
 	return settings_write(&a->set, out, n);
+}
+
+int app_export(struct app *a, void **out, size_t *len, char *err) {
+	struct export_opts o = {a->exp_kind,
+	                        a->ed.frame,
+	                        app_anim(a),
+	                        a->exp_all,
+	                        a->exp_cols,
+	                        a->exp_scale,
+	                        a->other ? a->other : a->theme};
+
+	*out = NULL;
+	*len = 0;
+	err[0] = 0;
+	if (doc_flush(a->doc) < 0)
+		return -1;
+	return export_build(a->doc, &o, out, len, err);
+}
+
+void app_export_name(const struct app *a, char *out, size_t n) {
+	const char *path =
+	    a->path[0] ? a->path : text_get(&a->text, TEXT_DIALOG_UNTITLED);
+	const char *base = path, *dot;
+	int ai = app_anim(a), k = a->exp_kind;
+	char tail[TTOA_NAME_MAX + 32] = "";
+
+	for (const char *p = path; *p; p++)
+		if (*p == '/' || *p == '\\')
+			base = p + 1;
+	if (!(dot = strrchr(base, '.')) || dot == base)
+		dot = base + strlen(base);
+	if (ai >= 0 && k != EXPORT_TOA && !(k == EXPORT_SHEET && a->exp_all))
+		snprintf(tail, sizeof(tail), "-%s", a->doc->anims[ai].name);
+	if (ai >= 0 && k == EXPORT_PNG)
+		snprintf(tail + strlen(tail), sizeof(tail) - strlen(tail), "-%d",
+		         a->ed.frame - a->doc->anims[ai].first + 1);
+	if (k == EXPORT_SHEET)
+		snprintf(tail + strlen(tail), sizeof(tail) - strlen(tail), "-sheet");
+	snprintf(out, n, "%.*s%s.%s", (int)(dot - path), path, tail, export_ext(k));
+}
+
+void app_export_done(struct app *a, const char *path, int rc, const char *why) {
+	if (rc == 0)
+		app_say(a, TEXT_STATUS_EXPORTED, path, NULL);
+	else if (rc == -1)
+		app_say(a, TEXT_ERR_MEMORY, NULL, NULL);
+	else if (why && why[0])
+		app_say(a, TEXT_ERR_EXPORT, path, why);
+	else
+		app_say(a, TEXT_ERR_EXPORT_SIZE, NULL, NULL);
 }

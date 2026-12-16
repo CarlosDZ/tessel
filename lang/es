@@ -17,6 +17,7 @@ act {
 	open = "Abrir…"
 	save = "Guardar"
 	save_as = "Guardar como…"
+	export = "Exportar…"
 	quit = "Salir"
 	undo = "Deshacer"
 	redo = "Rehacer"
@@ -180,6 +181,16 @@ dialog {
 	discard_yes = "Descartar"
 	untitled = "Sin título"
 	about = "Editor de pixel art y animaciones para dibujos toa, versión {1}"
+	export = "Exportar"
+	png = "PNG"
+	sheet = "Hoja"
+	gif = "GIF"
+	apng = "APNG"
+	toa = "toa"
+	sheet_anim = "Esta animación"
+	sheet_all = "Todas, una por fila"
+	scale = "Escala"
+	columns = "Columnas"
 }
 
 settings {
@@ -244,6 +255,7 @@ status {
 	frame = "Fotograma {1} de {2}"
 	tiles = "{1} baldosas"
 	count = "{1}×"
+	exported = "Exportado {1}"
 }
 
 run {
@@ -258,6 +270,9 @@ window {
 	start = "tessel: sin ventana: {1}"
 	font = "tessel: sin fuente: {1}"
 	projects = "Proyectos de Tessel"
+	png_files = "Imágenes PNG"
+	gif_files = "Animaciones GIF"
+	toa_files = "Dibujos toa"
 	dialog = "El diálogo de ficheros no se abrió: {1}"
 }
 
@@ -265,6 +280,10 @@ err {
 	memory = "No queda memoria"
 	open = "No se pudo abrir {1}: {2}"
 	save = "No se pudo guardar {1}: {2}"
+	export = "No se pudo exportar {1}: {2}"
+	export_size = "La imagen saldría demasiado grande"
+	scale = "La escala va de 1 a 16"
+	columns = "Las columnas van de 1 a 65535"
 	theme = "{1}, línea {2}: {3}"
 	theme_block = "un fichero de tema no tiene bloques"
 	theme_color = "un color es RRGGBB y luego una opacidad de 0 a 255"

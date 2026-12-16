@@ -5,7 +5,7 @@ revision=0
 depends="tundra-frost>=0.6_1 tundra-libconf>=0.1_0 tundra-libtoa>=0.4_0"
 build_style=gnu-makefile
 make_check_target=check-unit
-makedepends="tundra-libconf-devel tundra-libtoa-devel"
+makedepends="tundra-libconf-devel tundra-libtoa-devel zlib-devel wuffs"
 short_desc="Pixel art and animation editor for toa drawings"
 maintainer="Tundra OS <CarlosDZ@tundra>"
 license="GPL-3.0-or-later"

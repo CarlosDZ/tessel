@@ -5,9 +5,12 @@
 #include "anim.c"
 #include "app.c"
 #include "doc.c"
+#include "export.c"
+#include "gif.c"
 #include "keys.c"
 #include "layout.c"
 #include "paint.c"
+#include "png.c"
 #include "project.c"
 #include "select.c"
 #include "settings.c"
@@ -676,6 +679,82 @@ static void test_small(void) {
 	CHECK(1, "and every cell of it can be clicked");
 }
 
+static int choose(int prop, int value) {
+	ui_build(&a);
+	for (int i = 0; i < a.nit; i++)
+		if (a.it[i].kind == IT_CHOICE && a.it[i].a == prop &&
+		    a.it[i].b == value)
+			return tap(cell_x(&a.it[i]), cell_y(&a.it[i]), 0, 0);
+	return INT_MIN;
+}
+
+static int named(const char *want) {
+	char name[APP_PATH];
+
+	app_export_name(&a, name, sizeof(name));
+	return !strcmp(name, want);
+}
+
+static void test_export(void) {
+	char err[DOC_ERR];
+	void *out;
+	size_t len;
+
+	fresh();
+	snprintf(a.path, sizeof(a.path), "%s", "art/cat.toap");
+	CHECK(open_menu(MENU_FILE, ACT_EXPORT) == 0 && a.dlg == DLG_EXPORT &&
+	          a.nfields == 1 && !strcmp(a.field[0].s, "1"),
+	      "export asks for the format and the scale");
+	CHECK(choose(PROP_EXPORT_KIND, EXPORT_SHEET) == 0 && a.nfields == 2 &&
+	          !strcmp(a.field[1].s, "1") && a.req == REQ_NONE,
+	      "a sheet asks for the columns too");
+	CHECK(choose(PROP_EXPORT_ALL, 1) == 0 && a.nfields == 1 &&
+	          choose(PROP_EXPORT_KIND, EXPORT_TOA) == 0 && a.nfields == 0,
+	      "all the animations need no columns, and a toa no scale");
+	choose(PROP_EXPORT_KIND, EXPORT_GIF);
+	CHECK(press("\b0\n") == -2 && a.dlg == DLG_EXPORT &&
+	          a.msg == TEXT_ERR_SCALE,
+	      "a scale of zero is refused");
+	CHECK(press("\b4\n") == 0 && a.dlg == DLG_NONE &&
+	          app_take_req(&a) == REQ_EXPORT && a.exp_kind == EXPORT_GIF &&
+	          a.exp_scale == 4,
+	      "ok asks the output to export");
+	CHECK(named("art/cat.gif"), "the base exports with the name of the file");
+	CHECK(app_export(&a, &out, &len, err) == 0 && len > 6 &&
+	          !memcmp(out, "GIF89a", 6),
+	      "and as a gif");
+	free(out);
+	app_act(&a, ACT_ANIM_NEW, 1);
+	CHECK(named("art/cat-anim1.gif"), "an animation adds its name");
+	a.exp_kind = EXPORT_PNG;
+	CHECK(named("art/cat-anim1-1.png"), "a frame adds its number");
+	a.exp_kind = EXPORT_SHEET;
+	a.exp_all = 0;
+	CHECK(named("art/cat-anim1-sheet.png"), "a sheet says so");
+	a.exp_all = 1;
+	CHECK(named("art/cat-sheet.png"), "a sheet of all has no animation");
+	a.exp_kind = EXPORT_TOA;
+	CHECK(named("art/cat.toa"), "a toa is the whole drawing");
+	snprintf(a.path, sizeof(a.path), "%s", "my.art/cat");
+	CHECK(named("my.art/cat.toa"), "a dot in a folder is no extension");
+	a.path[0] = 0;
+	CHECK(named("Untitled.toa"), "without a file the name is untitled");
+	app_act(&a, ACT_EXPORT, 1);
+	choose(PROP_EXPORT_KIND, EXPORT_SHEET);
+	choose(PROP_EXPORT_ALL, 0);
+	a.focus = 1;
+	CHECK(press("\b0\n") == -2 && a.msg == TEXT_ERR_COLUMNS,
+	      "zero columns are refused");
+	press("\033");
+	app_export_done(&a, "x.png", 0, "");
+	CHECK(a.msg == TEXT_STATUS_EXPORTED, "an export says where it went");
+	app_export_done(&a, "x.png", -2, "");
+	CHECK(a.msg == TEXT_ERR_EXPORT_SIZE, "or that it was too big");
+	app_export_done(&a, "x.png", -2, "denied");
+	CHECK(a.msg == TEXT_ERR_EXPORT && !strcmp(a.msg_arg[1], "denied"),
+	      "or why it failed");
+}
+
 static void test_no_dialog(void) {
 	fresh();
 	app_dialogs(&a, 0);
@@ -715,6 +794,7 @@ int main(void) {
 	test_sweep();
 	test_small();
 	test_no_dialog();
+	test_export();
 	app_free(&a);
 	app_free(&b);
 	free(th);

@@ -22,6 +22,7 @@ enum req {
 	REQ_OPEN,
 	REQ_SAVE,
 	REQ_SAVE_AS,
+	REQ_EXPORT,
 	REQ_QUIT,
 	REQ_THEME,
 	REQ_SETTINGS
@@ -33,6 +34,7 @@ enum dialog {
 	DLG_RENAME,
 	DLG_TIME,
 	DLG_CYCLE,
+	DLG_EXPORT,
 	DLG_DISCARD,
 	DLG_SETTINGS,
 	DLG_KEYS,
@@ -60,6 +62,8 @@ enum prop {
 	PROP_PRESSURE_DENSITY,
 	PROP_TILT,
 	PROP_DIR,
+	PROP_EXPORT_KIND,
+	PROP_EXPORT_ALL,
 	PROP_COUNT
 };
 
@@ -191,6 +195,7 @@ struct app {
 	struct theme *other;
 	char path[APP_PATH];
 	uint32_t saved;
+	int exp_kind, exp_all, exp_scale, exp_cols;
 
 	int cols, rows, cw, ch;
 	struct place place;
@@ -267,6 +272,9 @@ int app_tool_act(int tool);
 int app_cmd(struct app *a, int cmd);
 int app_pick_theme(struct app *a, int i);
 int app_dialog(struct app *a, int dlg, int target);
+int app_export(struct app *a, void **out, size_t *len, char *err);
+void app_export_name(const struct app *a, char *out, size_t n);
+void app_export_done(struct app *a, const char *path, int rc, const char *why);
 
 void ui_build(struct app *a);
 const struct item *ui_hit(const struct app *a, int x, int y);

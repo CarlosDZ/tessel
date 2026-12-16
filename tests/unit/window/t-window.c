@@ -5,10 +5,13 @@
 #include "anim.c"
 #include "app.c"
 #include "doc.c"
+#include "export.c"
+#include "gif.c"
 #include "icons.c"
 #include "keys.c"
 #include "layout.c"
 #include "paint.c"
+#include "png.c"
 #include "project.c"
 #include "scene.c"
 #include "select.c"
@@ -34,15 +37,16 @@
 
 #define REF_DIR "tests/ref"
 
-static char dir[1024], file[1100], bare[1100], theme_file[1100];
+static char dir[1024], file[1100], bare[1100], theme_file[1100], shot[1100];
 static int writing;
 
 static void pick(int kind, SDL_DialogFileCallback cb, void *k) {
 	const char *list[2] = {NULL, NULL};
 
-	list[0] = kind == RUN_PICK_SAVE   ? bare
-	          : kind == RUN_PICK_OPEN ? file
-	                                  : theme_file;
+	list[0] = kind == RUN_PICK_SAVE     ? bare
+	          : kind == RUN_PICK_OPEN   ? file
+	          : kind == RUN_PICK_EXPORT ? shot
+	                                    : theme_file;
 	cb(k, list, 0);
 }
 
@@ -248,6 +252,25 @@ static void test_save_open(void) {
 	CHECK(same_as("window-opened"), "opened again, it looks as it did");
 }
 
+static void test_export(void) {
+	char named[1200], *buf;
+	size_t len;
+
+	push_key(SDLK_E, SDL_SCANCODE_E, SDL_KMOD_LCTRL);
+	CHECK(settle() == 0 && run_app.dlg == DLG_EXPORT,
+	      "ctrl and e ask how to export");
+	push_key(SDLK_RETURN, SDL_SCANCODE_RETURN, 0);
+	snprintf(named, sizeof(named), "%s.png", shot);
+	CHECK(settle() == 0 && settle() == 0 && run_app.dlg == DLG_NONE &&
+	          run_app.msg == TEXT_STATUS_EXPORTED,
+	      "then ask where, and say it is done");
+	CHECK(files_read(named, FILES_MAX, &buf, &len) == FILES_OK && len > 8 &&
+	          !memcmp(buf, "\x89PNG", 4),
+	      "a name without extension takes the one of the format");
+	free(buf);
+	run_app.msg = 0;
+}
+
 static void test_resize(void) {
 	int cols = run_app.cols;
 
@@ -350,6 +373,7 @@ int main(int argc, char **argv) {
 	snprintf(file, sizeof(file), "%s%cdrawing.toap", dir, ENV_SEP);
 	snprintf(bare, sizeof(bare), "%s%cdrawing", dir, ENV_SEP);
 	snprintf(theme_file, sizeof(theme_file), "%s%ctheme", dir, ENV_SEP);
+	snprintf(shot, sizeof(shot), "%s%cshot", dir, ENV_SEP);
 	SDL_RemovePath(file);
 	SDL_CreateDirectory(dir);
 #ifdef _WIN32
@@ -367,6 +391,7 @@ int main(int argc, char **argv) {
 	test_stroke();
 	test_idle();
 	test_save_open();
+	test_export();
 	test_resize();
 	test_idle();
 	test_pen();
