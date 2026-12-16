@@ -93,7 +93,7 @@ point to other source trees.
 
 The installer installs Tessel for the user who runs it, without asking for an
 administrator, in `%LOCALAPPDATA%\Programs\Tessel`, with an entry in the Start
-menu, `.toap` files opening in Tessel, and an uninstaller. The zip runs without
+menu, `.toap` and `.toa` files opening in Tessel, and an uninstaller. The zip runs without
 installing. Both carry the licenses in `licenses`. `make windows-dist` needs
 `zip` and `makensis` from NSIS (`MAKENSIS`).
 

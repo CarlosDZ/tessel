@@ -36,6 +36,27 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "GPL-3.0-or-later"
 
 LangString PROJECT ${LANG_ENGLISH} "Tessel project"
 LangString PROJECT ${LANG_SPANISH} "Proyecto de Tessel"
+LangString DRAWING ${LANG_ENGLISH} "toa drawing"
+LangString DRAWING ${LANG_SPANISH} "Dibujo toa"
+
+!macro TYPE EXT PROG DESC
+	WriteRegStr HKCU "${CLASSES}\${EXT}" "" "${PROG}"
+	WriteRegStr HKCU "${CLASSES}\${EXT}\OpenWithProgids" "${PROG}" ""
+	WriteRegStr HKCU "${CLASSES}\${PROG}" "" "${DESC}"
+	WriteRegStr HKCU "${CLASSES}\${PROG}\DefaultIcon" "" "$INSTDIR\tessel.exe,0"
+	WriteRegStr HKCU "${CLASSES}\${PROG}\shell\open\command" "" '"$INSTDIR\tessel.exe" "%1"'
+	WriteRegStr HKCU "${CLASSES}\Applications\tessel.exe\SupportedTypes" "${EXT}" ""
+!macroend
+
+!macro UNTYPE EXT PROG
+	ReadRegStr $0 HKCU "${CLASSES}\${EXT}" ""
+	StrCmp $0 "${PROG}" 0 +2
+	DeleteRegValue HKCU "${CLASSES}\${EXT}" ""
+	DeleteRegValue HKCU "${CLASSES}\${EXT}\OpenWithProgids" "${PROG}"
+	DeleteRegKey /ifempty HKCU "${CLASSES}\${EXT}\OpenWithProgids"
+	DeleteRegKey /ifempty HKCU "${CLASSES}\${EXT}"
+	DeleteRegKey HKCU "${CLASSES}\${PROG}"
+!macroend
 
 Section
 	SetOutPath "$INSTDIR"
@@ -47,12 +68,8 @@ Section
 	WriteUninstaller "$INSTDIR\uninstall.exe"
 	CreateShortcut "$SMPROGRAMS\Tessel.lnk" "$INSTDIR\tessel.exe"
 
-	WriteRegStr HKCU "${CLASSES}\.toap" "" "Tessel.toap"
-	WriteRegStr HKCU "${CLASSES}\.toap\OpenWithProgids" "Tessel.toap" ""
-	WriteRegStr HKCU "${CLASSES}\Tessel.toap" "" "$(PROJECT)"
-	WriteRegStr HKCU "${CLASSES}\Tessel.toap\DefaultIcon" "" "$INSTDIR\tessel.exe,0"
-	WriteRegStr HKCU "${CLASSES}\Tessel.toap\shell\open\command" "" '"$INSTDIR\tessel.exe" "%1"'
-	WriteRegStr HKCU "${CLASSES}\Applications\tessel.exe\SupportedTypes" ".toap" ""
+	!insertmacro TYPE ".toap" "Tessel.toap" "$(PROJECT)"
+	!insertmacro TYPE ".toa" "Tessel.toa" "$(DRAWING)"
 
 	WriteRegStr HKCU "${UNINST}" "DisplayName" "Tessel"
 	WriteRegStr HKCU "${UNINST}" "DisplayVersion" "${VERSION}"
@@ -78,13 +95,8 @@ Section "Uninstall"
 	RMDir "$INSTDIR"
 	Delete "$SMPROGRAMS\Tessel.lnk"
 
-	ReadRegStr $0 HKCU "${CLASSES}\.toap" ""
-	StrCmp $0 "Tessel.toap" 0 +2
-	DeleteRegValue HKCU "${CLASSES}\.toap" ""
-	DeleteRegValue HKCU "${CLASSES}\.toap\OpenWithProgids" "Tessel.toap"
-	DeleteRegKey /ifempty HKCU "${CLASSES}\.toap\OpenWithProgids"
-	DeleteRegKey /ifempty HKCU "${CLASSES}\.toap"
-	DeleteRegKey HKCU "${CLASSES}\Tessel.toap"
+	!insertmacro UNTYPE ".toap" "Tessel.toap"
+	!insertmacro UNTYPE ".toa" "Tessel.toa"
 	DeleteRegKey HKCU "${CLASSES}\Applications\tessel.exe"
 	DeleteRegKey HKCU "${UNINST}"
 
