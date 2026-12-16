@@ -110,7 +110,10 @@ them.
 
 Every push to `main` builds the tar.gz, the zip and the installer in GitHub
 Actions, the Linux one against glibc 2.28, and keeps them for 14 days. A tag
-`v<version>` leaves them in a draft release, with their `SHA256SUMS`.
+`v<version>` leaves them in a draft release, with their `SHA256SUMS`. Once the
+release is out, `pkg/winget/manifest.sh <version> <installer> <folder>` writes
+the winget manifests of its installer, for a pull request to
+microsoft/winget-pkgs.
 
 ## Tests
 
