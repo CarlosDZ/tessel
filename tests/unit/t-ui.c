@@ -4,9 +4,11 @@
 
 #include "anim.c"
 #include "app.c"
+#include "decode.c"
 #include "doc.c"
 #include "export.c"
 #include "gif.c"
+#include "import.c"
 #include "keys.c"
 #include "layout.c"
 #include "paint.c"
@@ -755,6 +757,72 @@ static void test_export(void) {
 	      "or why it failed");
 }
 
+static void *sheet_png(size_t *len) {
+	static const uint32_t pal[3] = {0, 0xffff0000u, 0xff00ff00u};
+	uint8_t idx[8 * 2];
+	struct png p;
+	void *out;
+
+	memset(idx, 0, sizeof(idx));
+	idx[0] = 1;
+	idx[4 + 1] = 2;
+	if (png_begin(&p, 8, 2, pal, 3, 0, 0) < 0 || png_frame(&p, idx, NULL, 0) ||
+	    png_end(&p, &out, len) < 0)
+		abort();
+	png_free(&p);
+	return out;
+}
+
+static void test_import(void) {
+	char err[DOC_ERR], name[APP_PATH];
+	size_t len;
+	void *png = sheet_png(&len);
+	struct doc *before;
+
+	fresh();
+	before = a.doc;
+	CHECK(app_read(&a, png, len, "art/walk cycle.png", err) == 0 &&
+	          a.dlg == DLG_IMPORT && a.doc == before &&
+	          !strcmp(a.field[0].s, "8") && !strcmp(a.field[1].s, "2"),
+	      "a png asks for the cells, with the whole image first");
+	CHECK(press("\033") == 0 && a.dlg == DLG_NONE && !a.img && a.doc == before,
+	      "cancel leaves the drawing as it was");
+	app_read(&a, png, len, "art/walk cycle.png", err);
+	press("\b4\n");
+	CHECK(a.dlg == DLG_NONE && a.doc->w == 4 && a.doc->h == 2 &&
+	          a.doc->nanims == 1 && a.doc->anims[0].n == 2 &&
+	          !strcmp(a.doc->anims[0].name, "walk_cycle"),
+	      "cells of four make an animation named after the file");
+	CHECK(!a.path[0] && !strcmp(app_shown(&a), "art/walk cycle.png") &&
+	          app_modified(&a),
+	      "the drawing has no file yet and is not saved");
+	CHECK(open_menu(MENU_FILE, ACT_SAVE) == 0 && a.req == REQ_SAVE_AS,
+	      "so save asks where");
+	a.req = REQ_NONE;
+	app_project_name(a.from, name, sizeof(name));
+	CHECK(!strcmp(name, "art/walk cycle.toap"),
+	      "and offers the name of the image");
+	a.exp_kind = EXPORT_GIF;
+	CHECK(named("art/walk cycle.gif"), "an export takes it too");
+	app_read(&a, png, len, "x.png", err);
+	press("\b\b9\n");
+	CHECK(a.dlg == DLG_IMPORT && a.msg == TEXT_ERR_CELL,
+	      "a cell bigger than the image keeps the dialog");
+	press("\033");
+	CHECK(app_read(&a, png, len / 2, "x.png", err) == -2 && err[0] &&
+	          a.dlg == DLG_NONE,
+	      "a broken png says why");
+	fresh();
+	app_dialogs(&a, 0);
+	snprintf(a.path, sizeof(a.path), "%s", "art/walk.toap");
+	app_read(&a, png, len, "art/walk.png", err);
+	press("\n");
+	CHECK(!strcmp(a.path, "art/walk.toap") && app_modified(&a) && a.doc->w == 8,
+	      "in Tundra the import keeps the file it will save to");
+	app_dialogs(&a, 1);
+	free(png);
+}
+
 static void test_no_dialog(void) {
 	fresh();
 	app_dialogs(&a, 0);
@@ -795,6 +863,7 @@ int main(void) {
 	test_small();
 	test_no_dialog();
 	test_export();
+	test_import();
 	app_free(&a);
 	app_free(&b);
 	free(th);

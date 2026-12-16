@@ -3,7 +3,10 @@
 #include <string.h>
 
 #include "app.h"
+#include "decode.h"
 #include "export.h"
+#include "import.h"
+#include "project.h"
 
 static const int app_groups[TG_COUNT][3] = {
     {TOOL_PENCIL, TOOL_DITHER, TOOL_SHADE},
@@ -131,7 +134,17 @@ int app_init(struct app *a, const char *settings, size_t len) {
 	return 0;
 }
 
+static void app_drop_import(struct app *a) {
+	if (a->img) {
+		image_free(a->img);
+		free(a->img);
+	}
+	a->img = NULL;
+	a->img_from[0] = 0;
+}
+
 void app_free(struct app *a) {
+	app_drop_import(a);
 	if (a->doc) {
 		ed_free(&a->ed);
 		doc_free(a->doc);
@@ -163,6 +176,7 @@ int app_open(struct app *a, struct doc *d, const char *path) {
 	a->ed.ramp = d->nramps ? 0 : -1;
 	app_pen(a);
 	snprintf(a->path, sizeof(a->path), "%s", path ? path : "");
+	a->from[0] = 0;
 	a->saved = doc_version(d);
 	a->fit = 1;
 	a->cx = a->cy = a->cursor = a->pen = a->visual = 0;
@@ -376,6 +390,13 @@ int app_dialog(struct app *a, int dlg, int target) {
 		a->dir = 1;
 		a->ramp = a->ed.ramp < 0 ? 0 : a->ed.ramp;
 		break;
+	case DLG_IMPORT:
+		snprintf(num, sizeof(num), "%d", a->img->w);
+		app_field_set(&a->field[0], num, 1);
+		snprintf(num, sizeof(num), "%d", a->img->h);
+		app_field_set(&a->field[1], num, 1);
+		a->nfields = 2;
+		break;
 	case DLG_EXPORT:
 		snprintf(num, sizeof(num), "%d", a->exp_scale);
 		app_field_set(&a->field[0], num, 1);
@@ -397,6 +418,8 @@ int app_dialog(struct app *a, int dlg, int target) {
 static void app_close(struct app *a) {
 	int back = a->back;
 
+	if (a->dlg == DLG_IMPORT)
+		app_drop_import(a);
 	if (a->dlg == DLG_SETTINGS)
 		a->req = REQ_SETTINGS;
 	a->dlg = DLG_NONE;
@@ -421,6 +444,32 @@ static int app_fail(struct app *a, int rc, int text) {
 	else if (rc < 0 && text >= 0)
 		app_say(a, text, NULL, NULL);
 	return rc;
+}
+
+static int app_import(struct app *a) {
+	char target[APP_PATH], from[APP_PATH], layer[DOC_LABEL + 1],
+	    anim[TTOA_NAME_MAX + 1];
+	const char *one[] = {"1"};
+	struct doc *d;
+	int w, h, why, rc;
+
+	if (app_field_int(&a->field[0], 1, TTOA_SIZE_MAX, &w) < 0 ||
+	    app_field_int(&a->field[1], 1, TTOA_SIZE_MAX, &h) < 0)
+		return app_fail(a, -2, TEXT_ERR_CELL);
+	text_fill(layer, sizeof(layer), text_get(&a->text, TEXT_LAYERS_LAYER), one,
+	          1);
+	import_name(a->img_from, anim, sizeof(anim));
+	rc = import_image(a->img, w, h, layer, anim, &d, &why);
+	if (rc < 0)
+		return app_fail(a, rc,
+		                why == IMPORT_COLORS ? TEXT_ERR_COLORS : TEXT_ERR_CELL);
+	snprintf(target, sizeof(target), "%s", a->dialogs ? "" : a->path);
+	snprintf(from, sizeof(from), "%s", a->img_from);
+	app_close(a);
+	app_open(a, d, target);
+	snprintf(a->from, sizeof(a->from), "%s", from);
+	a->saved = doc_version(d) + 1;
+	return 0;
 }
 
 static int app_ok(struct app *a) {
@@ -489,6 +538,8 @@ static int app_ok(struct app *a) {
 		a->exp_cols = a->nfields > 1 ? h : 0;
 		app_close(a);
 		return app_request(a, REQ_EXPORT);
+	case DLG_IMPORT:
+		return app_import(a);
 	case DLG_DISCARD:
 		app_close(a);
 		a->forced = 1;
@@ -1524,14 +1575,11 @@ int app_export(struct app *a, void **out, size_t *len, char *err) {
 
 void app_export_name(const struct app *a, char *out, size_t n) {
 	const char *path =
-	    a->path[0] ? a->path : text_get(&a->text, TEXT_DIALOG_UNTITLED);
-	const char *base = path, *dot;
+	    app_shown(a) ? app_shown(a) : text_get(&a->text, TEXT_DIALOG_UNTITLED);
+	const char *base = app_base(path), *dot;
 	int ai = app_anim(a), k = a->exp_kind;
 	char tail[TTOA_NAME_MAX + 32] = "";
 
-	for (const char *p = path; *p; p++)
-		if (*p == '/' || *p == '\\')
-			base = p + 1;
 	if (!(dot = strrchr(base, '.')) || dot == base)
 		dot = base + strlen(base);
 	if (ai >= 0 && k != EXPORT_TOA && !(k == EXPORT_SHEET && a->exp_all))
@@ -1553,4 +1601,59 @@ void app_export_done(struct app *a, const char *path, int rc, const char *why) {
 		app_say(a, TEXT_ERR_EXPORT, path, why);
 	else
 		app_say(a, TEXT_ERR_EXPORT_SIZE, NULL, NULL);
+}
+
+int app_imports(const void *buf, size_t len) { return decode_png(buf, len); }
+
+int app_read(struct app *a, const void *buf, size_t len, const char *path,
+             char *err) {
+	struct image *im;
+	struct doc *d;
+	int rc;
+
+	err[0] = 0;
+	if (!app_imports(buf, len)) {
+		if ((rc = project_load(buf, len, &d, err)) < 0)
+			return rc;
+		return app_open(a, d, path);
+	}
+	if (!(im = calloc(1, sizeof(*im))))
+		return -1;
+	if ((rc = decode_image(buf, len, im, err)) < 0) {
+		free(im);
+		if (rc == -2 && !err[0])
+			snprintf(err, DOC_ERR, "%s",
+			         text_get(&a->text, TEXT_ERR_IMAGE_SIZE));
+		return rc;
+	}
+	if (!a->doc && (rc = app_new_doc(a, APP_NEW, APP_NEW)) < 0) {
+		image_free(im);
+		free(im);
+		return rc;
+	}
+	app_drop_import(a);
+	a->img = im;
+	snprintf(a->img_from, sizeof(a->img_from), "%s", path);
+	return app_dialog(a, DLG_IMPORT, 0);
+}
+
+const char *app_shown(const struct app *a) {
+	return a->path[0] ? a->path : a->from[0] ? a->from : NULL;
+}
+
+const char *app_base(const char *path) {
+	const char *base = path;
+
+	for (const char *p = path; *p; p++)
+		if (*p == '/' || *p == '\\')
+			base = p + 1;
+	return base;
+}
+
+void app_project_name(const char *path, char *out, size_t n) {
+	const char *base = app_base(path), *dot;
+
+	if (!(dot = strrchr(base, '.')) || dot == base)
+		dot = base + strlen(base);
+	snprintf(out, n, "%.*s.toap", (int)(dot - path), path);
 }

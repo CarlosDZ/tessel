@@ -4,10 +4,12 @@
 
 #include "anim.c"
 #include "app.c"
+#include "decode.c"
 #include "doc.c"
 #include "export.c"
 #include "gif.c"
 #include "icons.c"
+#include "import.c"
 #include "keys.c"
 #include "layout.c"
 #include "paint.c"
@@ -271,6 +273,36 @@ static void test_export(void) {
 	run_app.msg = 0;
 }
 
+static void test_import(void) {
+	static const uint32_t pal[2] = {0, 0xff3366ffu};
+	static const uint8_t idx[4] = {1, 0, 0, 1};
+	char png[1200];
+	struct png p;
+	void *out;
+	size_t len;
+
+	snprintf(png, sizeof(png), "%s%ctwo.png", dir, ENV_SEP);
+	if (png_begin(&p, 2, 2, pal, 2, 0, 0) < 0 || png_frame(&p, idx, NULL, 0) ||
+	    png_end(&p, &out, &len) < 0 || files_write(png, out, len) < 0)
+		abort();
+	png_free(&p);
+	free(out);
+	CHECK(run_load(&run_app, png, 0) == 0 && run_app.dlg == DLG_IMPORT,
+	      "opening a png asks for the cells");
+	push_key(SDLK_RETURN, SDL_SCANCODE_RETURN, 0);
+	CHECK(settle() == 0 && run_app.doc->w == 2 && app_modified(&run_app) &&
+	          !strcmp(SDL_GetWindowTitle(run_win), "two.png - Tessel"),
+	      "and the title shows the image until it is saved");
+	push_key(SDLK_O, SDL_SCANCODE_O, SDL_KMOD_LCTRL);
+	settle();
+	run_app.forced = 1;
+	app_cmd(&run_app, CMD_DISCARD);
+	run_app.forced = 0;
+	CHECK(settle() == 0 && settle() == 0 && !strcmp(run_app.path, file) &&
+	          !app_modified(&run_app),
+	      "the drawing opens again for the tests after this one");
+}
+
 static void test_resize(void) {
 	int cols = run_app.cols;
 
@@ -392,6 +424,7 @@ int main(int argc, char **argv) {
 	test_idle();
 	test_save_open();
 	test_export();
+	test_import();
 	test_resize();
 	test_idle();
 	test_pen();

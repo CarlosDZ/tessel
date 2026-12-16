@@ -191,6 +191,10 @@ dialog {
 	sheet_all = "Todas, una por fila"
 	scale = "Escala"
 	columns = "Columnas"
+	import = "Importar {1}"
+	image = "La imagen mide {1} × {2}"
+	cell_w = "Ancho de celda"
+	cell_h = "Alto de celda"
 }
 
 settings {
@@ -262,6 +266,7 @@ run {
 	tty = "tessel: la entrada y la salida tienen que ser un terminal"
 	file = "tessel: en Tundra el fichero va con la orden: tessel nombre.toap"
 	open = "tessel: {1}: {2}"
+	exists = "tessel: {1} ya existe: ábrelo, o apártalo para importar {2}"
 }
 
 window {
@@ -270,6 +275,7 @@ window {
 	start = "tessel: sin ventana: {1}"
 	font = "tessel: sin fuente: {1}"
 	projects = "Proyectos de Tessel"
+	openable = "Proyectos de Tessel e imágenes"
 	png_files = "Imágenes PNG"
 	gif_files = "Animaciones GIF"
 	toa_files = "Dibujos toa"
@@ -284,6 +290,9 @@ err {
 	export_size = "La imagen saldría demasiado grande"
 	scale = "La escala va de 1 a 16"
 	columns = "Las columnas van de 1 a 65535"
+	cell = "Una celda va de 1 al tamaño de la imagen, hasta 2048"
+	colors = "La imagen tiene más de 255 colores"
+	image_size = "La imagen es demasiado grande"
 	theme = "{1}, línea {2}: {3}"
 	theme_block = "un fichero de tema no tiene bloques"
 	theme_color = "un color es RRGGBB y luego una opacidad de 0 a 255"

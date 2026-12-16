@@ -16,6 +16,7 @@
 #define APP_FIELDS 4
 #define APP_POOL 16384
 #define APP_ARG 96
+#define APP_NEW 32
 
 enum req {
 	REQ_NONE,
@@ -35,6 +36,7 @@ enum dialog {
 	DLG_TIME,
 	DLG_CYCLE,
 	DLG_EXPORT,
+	DLG_IMPORT,
 	DLG_DISCARD,
 	DLG_SETTINGS,
 	DLG_KEYS,
@@ -194,7 +196,10 @@ struct app {
 	const struct theme *theme;
 	struct theme *other;
 	char path[APP_PATH];
+	char from[APP_PATH];
 	uint32_t saved;
+	struct image *img;
+	char img_from[APP_PATH];
 	int exp_kind, exp_all, exp_scale, exp_cols;
 
 	int cols, rows, cw, ch;
@@ -239,6 +244,12 @@ struct app {
 int app_init(struct app *a, const char *settings, size_t len);
 void app_free(struct app *a);
 int app_open(struct app *a, struct doc *d, const char *path);
+int app_read(struct app *a, const void *buf, size_t len, const char *path,
+             char *err);
+int app_imports(const void *buf, size_t len);
+const char *app_shown(const struct app *a);
+const char *app_base(const char *path);
+void app_project_name(const char *path, char *out, size_t n);
 int app_new_doc(struct app *a, int w, int h);
 void app_theme(struct app *a, const struct theme *t);
 void app_dialogs(struct app *a, int on);

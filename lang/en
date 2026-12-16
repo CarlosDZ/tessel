@@ -191,6 +191,10 @@ dialog {
 	sheet_all = "All, one row each"
 	scale = "Scale"
 	columns = "Columns"
+	import = "Import {1}"
+	image = "The image is {1} × {2}"
+	cell_w = "Cell width"
+	cell_h = "Cell height"
 }
 
 settings {
@@ -262,6 +266,7 @@ run {
 	tty = "tessel: the input and the output have to be a terminal"
 	file = "tessel: in Tundra the file goes with the command: tessel name.toap"
 	open = "tessel: {1}: {2}"
+	exists = "tessel: {1} already exists: open it, or move it away to import {2}"
 }
 
 window {
@@ -270,6 +275,7 @@ window {
 	start = "tessel: no window: {1}"
 	font = "tessel: no font: {1}"
 	projects = "Tessel projects"
+	openable = "Tessel projects and images"
 	png_files = "PNG images"
 	gif_files = "GIF animations"
 	toa_files = "toa drawings"
@@ -284,6 +290,9 @@ err {
 	export_size = "The image would be too big"
 	scale = "The scale goes from 1 to 16"
 	columns = "Columns go from 1 to 65535"
+	cell = "A cell goes from 1 to the size of the image, up to 2048"
+	colors = "The image has more than 255 colors"
+	image_size = "The image is too big"
 	theme = "{1}, line {2}: {3}"
 	theme_block = "a theme file has no blocks"
 	theme_color = "a color is RRGGBB, then an alpha of 0 to 255"

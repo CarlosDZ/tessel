@@ -19,6 +19,13 @@ a file, Tessel starts a new drawing; Open, Save as and View with another theme
 use the file dialog of the system, through xdg-desktop-portal on Linux. A name
 saved without an extension takes `.toap`.
 
+Open also takes a PNG, and asks for the size of a cell. The whole image gives
+a drawing of one frame; smaller cells cut a sheet by rows, drop the clear cells
+at the end, and give an animation named after the file, with the first cell as
+the base. An image brings up to 255 colours besides the clear one, in the order
+of its palette if it has one. In Tundra `tessel gato.png` imports into
+`gato.toap`, and stops if that file exists.
+
 Export writes a frame as PNG, a sheet of the frames of an animation, or of all
 of them a row each, as PNG, an animation as GIF or APNG, and the drawing as
 `.toa`, at a scale of 1 to 16. A GIF has no half alpha: a colour under half is

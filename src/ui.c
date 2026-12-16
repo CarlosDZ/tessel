@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "decode.h"
 #include "export.h"
 
 #define SEP LAYOUT_SEP
@@ -1066,6 +1067,18 @@ static void ui_dialog(struct app *a) {
 		ui_ok_cancel(a, b, CMD_OK, TEXT_DIALOG_OK);
 		break;
 	}
+	case DLG_IMPORT:
+		b = ui_box(a, 52, 10);
+		ui_area(a, b, AREA_DIALOG);
+		ui_label(a, (struct rect){b.x + 2, b.y + 1, b.w - 4, 1}, -1,
+		         ui_fill(a, TEXT_DIALOG_IMPORT, app_base(a->img_from), NULL));
+		ui_label(a, (struct rect){b.x + 2, b.y + 3, b.w - 4, 1}, -1,
+		         ui_fill(a, TEXT_DIALOG_IMAGE, ui_int(a, a->img->w),
+		                 ui_int(a, a->img->h)));
+		ui_field(a, b, b.y + 5, TEXT_DIALOG_CELL_W, 0);
+		ui_field(a, b, b.y + 6, TEXT_DIALOG_CELL_H, 1);
+		ui_ok_cancel(a, b, CMD_OK, TEXT_DIALOG_OK);
+		break;
 	case DLG_EXPORT: {
 		static const int kinds[] = {EXPORT_PNG, EXPORT_SHEET, EXPORT_GIF,
 		                            EXPORT_APNG, EXPORT_TOA};
@@ -1099,7 +1112,8 @@ static void ui_dialog(struct app *a) {
 		ui_area(a, b, AREA_DIALOG);
 		ui_label(a, (struct rect){b.x + 2, b.y + 1, b.w - 4, 1}, -1,
 		         ui_fill(a, TEXT_DIALOG_DISCARD,
-		                 a->path[0] ? a->path : ui_tx(a, TEXT_DIALOG_UNTITLED),
+		                 app_shown(a) ? app_shown(a)
+		                              : ui_tx(a, TEXT_DIALOG_UNTITLED),
 		                 NULL));
 		ui_ok_cancel(a, b, CMD_DISCARD, TEXT_DIALOG_DISCARD_YES);
 		break;

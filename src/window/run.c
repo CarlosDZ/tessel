@@ -120,8 +120,8 @@ static struct theme *run_theme(struct app *a) {
 
 static int run_load(struct app *a, const char *path, int start) {
 	char *buf, err[DOC_ERR];
-	struct doc *d;
 	size_t len;
+	int rc;
 
 	switch (files_read(path, FILES_MAX, &buf, &len)) {
 	case FILES_OK:
@@ -144,16 +144,13 @@ static int run_load(struct app *a, const char *path, int start) {
 			app_say(a, TEXT_ERR_OPEN, path, SDL_GetError());
 		return -1;
 	}
-	if (project_load(buf, len, &d, err) < 0) {
-		free(buf);
-		if (start)
-			run_say(a, TEXT_RUN_OPEN, path, err);
-		else
-			app_say(a, TEXT_ERR_OPEN, path, err);
-		return -1;
-	}
+	rc = app_read(a, buf, len, path, err);
 	free(buf);
-	return app_open(a, d, path);
+	if (rc < 0 && start)
+		run_say(a, TEXT_RUN_OPEN, path, err);
+	else if (rc < 0)
+		app_say(a, TEXT_ERR_OPEN, path, err);
+	return rc < 0 ? -1 : 0;
 }
 
 static void run_save(struct app *a, const char *path) {
@@ -219,9 +216,14 @@ static void run_pick(struct app *a, int kind) {
 	}
 	run_filter.name = text_get(&a->text, TEXT_WINDOW_PROJECTS);
 	run_filter.pattern = "toap";
-	snprintf(run_where, sizeof(run_where), "%s", a->path);
+	if (!a->path[0] && a->from[0])
+		app_project_name(a->from, run_where, sizeof(run_where));
+	else
+		snprintf(run_where, sizeof(run_where), "%s", a->path);
 	switch (kind) {
 	case RUN_PICK_OPEN:
+		run_filter.name = text_get(&a->text, TEXT_WINDOW_OPENABLE);
+		run_filter.pattern = "toap;png";
 		SDL_ShowOpenFileDialog(run_picked, k, run_win, &run_filter, 1, NULL,
 		                       false);
 		break;
@@ -340,12 +342,13 @@ static void run_resize(struct app *a) {
 }
 
 static void run_title(struct app *a) {
+	const char *shown = app_shown(a) ? app_shown(a) : "";
 	char t[APP_PATH + 64];
 
-	if (run_titled[0] && !strcmp(run_titled + 1, a->path))
+	if (run_titled[0] && !strcmp(run_titled + 1, shown))
 		return;
-	if (a->path[0]) {
-		const char *args[1] = {env_base(a->path)};
+	if (shown[0]) {
+		const char *args[1] = {env_base(shown)};
 
 		text_fill(t, sizeof(t), text_get(&a->text, TEXT_WINDOW_TITLE_FILE),
 		          args, 1);
@@ -354,7 +357,7 @@ static void run_title(struct app *a) {
 	}
 	SDL_SetWindowTitle(run_win, t);
 	run_titled[0] = 1;
-	snprintf(run_titled + 1, sizeof(run_titled) - 1, "%s", a->path);
+	snprintf(run_titled + 1, sizeof(run_titled) - 1, "%s", shown);
 }
 
 static void run_pointer(struct app *a, int kind, float x, float y, int button,

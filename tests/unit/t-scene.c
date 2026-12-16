@@ -4,10 +4,12 @@
 
 #include "anim.c"
 #include "app.c"
+#include "decode.c"
 #include "doc.c"
 #include "export.c"
 #include "gif.c"
 #include "icons.c"
+#include "import.c"
 #include "keys.c"
 #include "layout.c"
 #include "paint.c"

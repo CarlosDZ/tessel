@@ -284,10 +284,20 @@ static int run_fail(struct app *a, const char *path, const char *why) {
 	return -1;
 }
 
+static int run_exists(struct app *a, const char *target, const char *path) {
+	const char *args[2] = {target, path};
+	char msg[2 * APP_PATH + 128];
+
+	text_fill(msg, sizeof(msg), text_get(&a->text, TEXT_RUN_EXISTS), args, 2);
+	fprintf(stderr, "%s\n", msg);
+	return -1;
+}
+
 static int run_open(struct app *a, const char *path) {
-	char *buf, err[DOC_ERR];
-	struct doc *d;
+	char *buf, err[DOC_ERR], target[APP_PATH];
+	struct stat st;
 	size_t len;
+	int rc;
 
 	snprintf(a->path, sizeof(a->path), "%s", path);
 	if (run_read(path, &buf, &len) < 0) {
@@ -297,12 +307,19 @@ static int run_open(struct app *a, const char *path) {
 			return run_fail(a, path, strerror(ENOMEM));
 		return app_dialog(a, DLG_NEW, 0);
 	}
-	if (project_load(buf, len, &d, err) < 0) {
-		free(buf);
-		return run_fail(a, path, err);
+	if (app_imports(buf, len)) {
+		app_project_name(path, target, sizeof(target));
+		if (stat(target, &st) == 0) {
+			free(buf);
+			return run_exists(a, target, path);
+		}
+		snprintf(a->path, sizeof(a->path), "%s", target);
 	}
+	rc = app_read(a, buf, len, path, err);
 	free(buf);
-	return app_open(a, d, path);
+	if (rc < 0)
+		return run_fail(a, path, err[0] ? err : strerror(ENOMEM));
+	return 0;
 }
 
 static void run_save(struct app *a) {
