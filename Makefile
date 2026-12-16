@@ -95,6 +95,7 @@ SDL_CMAKE_SYS = -DCMAKE_SYSTEM_NAME=Windows \
 TUNDRA_LIBS = $(SDL_LIB) -lm -lkernel32 -luser32 -lgdi32 -lwinmm -limm32 \
               -lole32 -loleaut32 -lversion -luuid -ladvapi32 -lsetupapi \
               -lshell32 -lcomdlg32
+RES_OBJ = $(BUILD)/res.o
 else
 SDL_CMAKE_SYS =
 TUNDRA_LIBS = $(SDL_LIB) -lm -ldl -lpthread -lrt
@@ -119,10 +120,22 @@ DEPFILES = $(OBJS:.o=.d) $(LIB_OBJS:.o=.d)
 
 all: $(TARGET)
 
-$(TARGET): $(OBJS) $(LIB_OBJS)
+$(TARGET): $(OBJS) $(LIB_OBJS) $(RES_OBJ)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(TUNDRA_LINK) -o $@ $(OBJS) $(LIB_OBJS) \
-		$(TUNDRA_LIBS)
+		$(RES_OBJ) $(TUNDRA_LIBS)
+
+comma := ,
+WINDRES ?= $(MINGW)-windres
+
+$(GEN)/version.h: metapkg
+	@mkdir -p $(dir $@)
+	printf '#define TESSEL_VERSION "%s"\n#define TESSEL_VERSION_RC %s,0\n' \
+		'$(VERSION)' '$(subst _,$(comma),$(subst .,$(comma),$(VERSION)))' > $@
+
+$(BUILD)/res.o: pkg/windows/tessel.rc pkg/windows/tessel.ico \
+		pkg/windows/tessel.manifest $(GEN)/version.h
+	$(WINDRES) -I pkg/windows -I $(GEN) pkg/windows/tessel.rc -o $@
 
 $(BUILD)/%.o: src/%.c | $(FETCHED) $(SDL_LIB)
 	@mkdir -p $(dir $@)
