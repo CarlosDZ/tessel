@@ -20,12 +20,19 @@ if [ "$got" != "$sum" ]; then
 	exit 1
 fi
 case $url in
-*.tar.gz)
-	tar -xzf "$tmp/download" -C "$tmp" --strip-components=1
-	rm "$tmp/download"
+*.tar.gz | *.tar.bz2 | *.tar.xz)
+	mkdir "$tmp/x"
+	tar -xf "$tmp/download" -C "$tmp/x"
+	set -- "$tmp"/x/*
+	if [ $# -eq 1 ] && [ -d "$1" ]; then
+		mv "$1" "$dir"
+	else
+		mv "$tmp/x" "$dir"
+	fi
+	rm -rf "$tmp"
 	;;
 *)
 	mv "$tmp/download" "$tmp/${url##*/}"
+	mv "$tmp" "$dir"
 	;;
 esac
-mv "$tmp" "$dir"

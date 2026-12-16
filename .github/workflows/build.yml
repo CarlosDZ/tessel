@@ -10,7 +10,14 @@ jobs:
     runs-on: ubuntu-24.04
     container: almalinux:8
     steps:
-      - run: dnf -y install gcc make git curl tar libasan libubsan
+      - run: dnf -y install dnf-plugins-core && dnf config-manager --set-enabled powertools
+      - run: >-
+          dnf -y install gcc gcc-c++ make git curl tar bzip2 xz cmake
+          pkgconf-pkg-config libasan libubsan
+          libX11-devel libXext-devel libXcursor-devel libXi-devel
+          libXfixes-devel libXrandr-devel libXScrnSaver-devel libXtst-devel
+          wayland-devel wayland-protocols-devel libxkbcommon-devel
+          mesa-libEGL-devel mesa-libGL-devel dbus-devel
       - uses: actions/checkout@v4
       - run: make portable-check
       - run: make portable
@@ -23,7 +30,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 wine wine64
+      - run: >-
+          sudo apt-get update && sudo apt-get install -y cmake
+          gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 wine wine64
       - run: make windows
       - run: make windows-check-unit
         env:

@@ -41,15 +41,72 @@ DEPS ?= build/deps
 TOA_SRC ?= $(DEPS)/tundra-libtoa-$(TOA_VERSION)
 CONF_SRC ?= $(DEPS)/tundra-libconf-$(CONF_VERSION)
 WUFFS_SRC ?= $(DEPS)/wuffs-$(WUFFS_VERSION)
-FETCHED = $(filter $(DEPS)/%,$(TOA_SRC) $(CONF_SRC) $(WUFFS_SRC))
-TUNDRA_INC += -I$(TOA_SRC)/include -I$(CONF_SRC)/include
+DRAW_SRC ?= $(DEPS)/tundra-libdraw-$(DRAW_VERSION)
+SDL_SRC ?= $(DEPS)/SDL3-$(SDL_VERSION)
+PIXMAN_SRC ?= $(DEPS)/pixman-$(PIXMAN_VERSION)
+FT_SRC ?= $(DEPS)/freetype-$(FT_VERSION)
+ZLIB_SRC ?= $(DEPS)/zlib-$(ZLIB_VERSION)
+DEJAVU_SRC ?= $(DEPS)/dejavu-$(DEJAVU_VERSION)
+NERD_SRC ?= $(DEPS)/nerd-$(NERD_VERSION)
+FETCHED = $(filter $(DEPS)/%,$(TOA_SRC) $(CONF_SRC) $(WUFFS_SRC) $(DRAW_SRC) \
+          $(SDL_SRC) $(PIXMAN_SRC) $(FT_SRC) $(ZLIB_SRC) $(DEJAVU_SRC) \
+          $(NERD_SRC))
+OBJCOPY ?= $(patsubst %gcc,%objcopy,$(CC))
+SDL_PREFIX = $(BUILD)/sdl
+SDL_LIB = $(SDL_PREFIX)/lib/libSDL3.a
+PIXMAN_GEN = $(BUILD)/gen/pixman
+TUNDRA_INC += -I$(TOA_SRC)/include -I$(CONF_SRC)/include -I$(DRAW_SRC)/include \
+              -I$(SDL_PREFIX)/include
 LIB_INC  = -I$(TOA_SRC)/include -I$(TOA_SRC)/src -I$(CONF_SRC)/include \
-           -isystem $(WUFFS_SRC)
+           -I$(DRAW_SRC)/include -I$(DRAW_SRC)/src -I$(PIXMAN_SRC)/pixman \
+           -I$(PIXMAN_GEN) -I$(FT_SRC)/include -I$(ZLIB_SRC) -isystem $(WUFFS_SRC)
 LIB_DEFS = -D_GNU_SOURCE -DTTOA_VERSION=\"$(TOA_VERSION)\" \
-           -DTCONF_VERSION=\"$(CONF_VERSION)\"
+           -DTCONF_VERSION=\"$(CONF_VERSION)\" -DTDRAW_VERSION=\"$(DRAW_VERSION)\" \
+           -DTDRAW_CONF_DIR=\"$(SYSCONFDIR)/tundra\"
 TOA_OBJS = $(patsubst %,$(BUILD)/lib/toa/%.o,compile frame png toa toap version)
 CONF_OBJS = $(BUILD)/lib/conf/parse.o
-LIB_OBJS = $(TOA_OBJS) $(CONF_OBJS)
+DRAW_OBJS = $(patsubst %,$(BUILD)/lib/draw/%.o,art canvas decode files font \
+            image shape theme version)
+ZLIB_OBJS = $(patsubst %,$(BUILD)/lib/z/%.o,adler32 compress crc32 deflate \
+            inffast inflate inftrees trees uncompr zutil)
+FT_OBJS = $(patsubst %,$(BUILD)/lib/ft/%.o,base/ftsystem base/ftinit \
+          base/ftdebug base/ftbase base/ftbitmap base/ftglyph base/ftmm \
+          gzip/ftgzip sfnt/sfnt \
+          truetype/truetype smooth/smooth raster/raster psnames/psnames \
+          autofit/autofit)
+PIXMAN_C = pixman pixman-access pixman-access-accessors pixman-arm \
+           pixman-bits-image pixman-combine32 pixman-combine-float \
+           pixman-conical-gradient pixman-edge pixman-edge-accessors \
+           pixman-fast-path pixman-filter pixman-glyph pixman-general \
+           pixman-gradient-walker pixman-image pixman-implementation \
+           pixman-linear-gradient pixman-matrix pixman-mips pixman-noop \
+           pixman-ppc pixman-radial-gradient pixman-region16 \
+           pixman-region32 pixman-region64f pixman-riscv pixman-solid-fill \
+           pixman-timer pixman-trap pixman-utils pixman-x86
+PIXMAN_OBJS = $(PIXMAN_C:%=$(BUILD)/lib/pixman/%.o) \
+              $(BUILD)/lib/pixman/pixman-sse2.o $(BUILD)/lib/pixman/pixman-ssse3.o
+EMBED_OBJ = $(BUILD)/lib/embed.o
+LIB_OBJS = $(TOA_OBJS) $(CONF_OBJS) $(DRAW_OBJS) $(PIXMAN_OBJS) $(FT_OBJS) \
+           $(ZLIB_OBJS) $(EMBED_OBJ)
+ifneq ($(findstring mingw,$(CC)),)
+SDL_CMAKE_SYS = -DCMAKE_SYSTEM_NAME=Windows \
+                -DCMAKE_CXX_COMPILER=$(MINGW)-g++ \
+                -DCMAKE_RC_COMPILER=$(MINGW)-windres
+TUNDRA_LIBS = $(SDL_LIB) -lm -lkernel32 -luser32 -lgdi32 -lwinmm -limm32 \
+              -lole32 -loleaut32 -lversion -luuid -ladvapi32 -lsetupapi \
+              -lshell32 -lcomdlg32
+else
+SDL_CMAKE_SYS =
+TUNDRA_LIBS = $(SDL_LIB) -lm -ldl -lpthread -lrt
+endif
+SDL_CMAKE = -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=$(CC) \
+            -DCMAKE_INSTALL_PREFIX=$(abspath $(SDL_PREFIX)) \
+            -DCMAKE_INSTALL_LIBDIR=lib -DSDL_SHARED=OFF -DSDL_STATIC=ON \
+            -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF \
+            -DSDL_AUDIO=OFF -DSDL_GPU=OFF -DSDL_CAMERA=OFF -DSDL_JOYSTICK=OFF \
+            -DSDL_HAPTIC=OFF -DSDL_HIDAPI=OFF -DSDL_POWER=OFF -DSDL_SENSOR=OFF \
+            -DSDL_TRAY=OFF -DSDL_VULKAN=OFF -DSDL_LIBURING=OFF \
+            $(SDL_CMAKE_SYS)
 endif
 
 SRCS = $(wildcard src/*.c src/$(OUT)/*.c)
@@ -67,7 +124,7 @@ $(TARGET): $(OBJS) $(LIB_OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(TUNDRA_LINK) -o $@ $(OBJS) $(LIB_OBJS) \
 		$(TUNDRA_LIBS)
 
-$(BUILD)/%.o: src/%.c | $(FETCHED)
+$(BUILD)/%.o: src/%.c | $(FETCHED) $(SDL_LIB)
 	@mkdir -p $(dir $@)
 	$(CC) $(TUNDRA_STD) $(CPPFLAGS) $(CFLAGS) $(TUNDRA_INC) $(TUNDRA_DEFS) \
 		-MMD -MP -c $< -o $@
@@ -94,6 +151,75 @@ $(CONF_OBJS): $(BUILD)/lib/conf/%.o: | $(FETCHED)
 	$(CC) $(TUNDRA_STD) $(CPPFLAGS) $(CFLAGS) $(LIB_INC) $(LIB_DEFS) \
 		-MMD -MP -c $(CONF_SRC)/src/$*.c -o $@
 
+ifeq ($(OUT),window)
+$(DRAW_OBJS): $(BUILD)/lib/draw/%.o: | $(FETCHED) $(PIXMAN_GEN)/pixman-version.h
+	@mkdir -p $(dir $@)
+	$(CC) $(TUNDRA_STD) $(CPPFLAGS) $(CFLAGS) $(LIB_INC) $(LIB_DEFS) \
+		-MMD -MP -c $(DRAW_SRC)/src/$*.c -o $@
+	$(if $(filter decode,$*),$(OBJCOPY) --keep-global-symbol=draw_decode $@)
+
+$(ZLIB_OBJS): $(BUILD)/lib/z/%.o: | $(FETCHED)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -w -MMD -MP -c $(ZLIB_SRC)/$*.c -o $@
+
+$(FT_OBJS): $(BUILD)/lib/ft/%.o: | $(FETCHED)
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -w -DFT2_BUILD_LIBRARY \
+		-DFT_CONFIG_MODULES_H='<ftmodule.h>' -DFT_CONFIG_OPTION_SYSTEM_ZLIB \
+		-Ideps -I$(FT_SRC)/include -I$(ZLIB_SRC) \
+		-MMD -MP -c $(FT_SRC)/src/$*.c -o $@
+
+$(PIXMAN_GEN)/pixman-version.h: deps.mk | $(FETCHED)
+	@mkdir -p $(dir $@)
+	sed -e 's/@PIXMAN_VERSION_MAJOR@/$(word 1,$(subst ., ,$(PIXMAN_VERSION)))/' \
+		-e 's/@PIXMAN_VERSION_MINOR@/$(word 2,$(subst ., ,$(PIXMAN_VERSION)))/' \
+		-e 's/@PIXMAN_VERSION_MICRO@/$(word 3,$(subst ., ,$(PIXMAN_VERSION)))/' \
+		$(PIXMAN_SRC)/pixman/pixman-version.h.in > $@
+
+$(BUILD)/lib/pixman/pixman-sse2.o: PIXMAN_SIMD = -msse2 -Winline
+$(BUILD)/lib/pixman/pixman-ssse3.o: PIXMAN_SIMD = -mssse3 -Winline
+$(PIXMAN_OBJS): $(BUILD)/lib/pixman/%.o: | $(FETCHED) \
+		$(PIXMAN_GEN)/pixman-version.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -w $(PIXMAN_SIMD) -DHAVE_CONFIG_H \
+		-Ideps/pixman -I$(PIXMAN_GEN) -I$(PIXMAN_SRC)/pixman \
+		-MMD -MP -c $(PIXMAN_SRC)/pixman/$*.c -o $@
+
+$(EMBED_OBJ): deps/embed.S | $(FETCHED)
+	@mkdir -p $(dir $@)
+	$(CC) -c deps/embed.S -o $@ \
+		-DEMBED_MONO='"$(abspath $(DEJAVU_SRC))/ttf/DejaVuSansMono.ttf"' \
+		-DEMBED_BOLD='"$(abspath $(DEJAVU_SRC))/ttf/DejaVuSansMono-Bold.ttf"' \
+		-DEMBED_SYMBOLS='"$(abspath $(NERD_SRC))/SymbolsNerdFontMono-Regular.ttf"' \
+		-DEMBED_THEME='"$(abspath $(DRAW_SRC))/data/theme"'
+
+$(SDL_LIB): | $(FETCHED)
+	cmake -S $(SDL_SRC) -B $(BUILD)/sdl-build $(SDL_CMAKE) >/dev/null
+	cmake --build $(BUILD)/sdl-build --parallel >/dev/null
+	cmake --install $(BUILD)/sdl-build >/dev/null
+
+$(DEPS)/tundra-libdraw-$(DRAW_VERSION):
+	sh tools/fetch.sh $(DRAW_URL) $(DRAW_SHA256) $@
+
+$(DEPS)/SDL3-$(SDL_VERSION):
+	sh tools/fetch.sh $(SDL_URL) $(SDL_SHA256) $@
+
+$(DEPS)/pixman-$(PIXMAN_VERSION):
+	sh tools/fetch.sh $(PIXMAN_URL) $(PIXMAN_SHA256) $@
+
+$(DEPS)/freetype-$(FT_VERSION):
+	sh tools/fetch.sh $(FT_URL) $(FT_SHA256) $@
+
+$(DEPS)/zlib-$(ZLIB_VERSION):
+	sh tools/fetch.sh $(ZLIB_URL) $(ZLIB_SHA256) $@
+
+$(DEPS)/dejavu-$(DEJAVU_VERSION):
+	sh tools/fetch.sh $(DEJAVU_URL) $(DEJAVU_SHA256) $@
+
+$(DEPS)/nerd-$(NERD_VERSION):
+	sh tools/fetch.sh $(NERD_URL) $(NERD_SHA256) $@
+endif
+
 $(DEPS)/tundra-libtoa-$(TOA_VERSION):
 	sh tools/fetch.sh $(TOA_URL) $(TOA_SHA256) $@
 
@@ -119,7 +245,7 @@ portable-check:
 
 windows:
 	$(MAKE) OUT=window CC=$(MINGW)-gcc BUILD=build/windows \
-		TARGET=build/windows/tessel.exe TUNDRA_LINK=-static
+		TARGET=build/windows/tessel.exe TUNDRA_LINK="-static -mwindows"
 
 windows-check-unit:
 	$(MAKE) OUT=window CC=$(MINGW)-gcc BUILD=build/windows EXE=.exe \
@@ -135,7 +261,7 @@ UNIT_TESTS = $(patsubst tests/unit/%.c,$(TEST_BUILD)/unit/%$(EXE),\
 TEST_RUN ?=
 
 $(TEST_BUILD)/unit/%$(EXE): tests/unit/%.c $(wildcard tests/unit/*.h) \
-		$(SRCS) $(HDRS) $(GENS) $(LIB_OBJS) | $(FETCHED)
+		$(SRCS) $(HDRS) $(GENS) $(LIB_OBJS) | $(FETCHED) $(SDL_LIB)
 	@mkdir -p $(dir $@)
 	$(CC) $(TUNDRA_STD) $(CFLAGS) $(UNIT_FLAGS) $(TUNDRA_INC) -Itests/unit \
 		$(TUNDRA_DEFS) $(TUNDRA_LINK) -o $@ $< $(LIB_OBJS) $(TUNDRA_LIBS)
