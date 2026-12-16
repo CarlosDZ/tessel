@@ -40,6 +40,8 @@ void tile_orient(const uint8_t *in, int k, uint8_t *out) {
 			out[y * 8 + x] = in[(k & 2 ? 7 - y : y) * 8 + (k & 1 ? 7 - x : x)];
 }
 
+static uint32_t tile_ids;
+
 static uint32_t tclass_hash(const uint8_t *px) {
 	uint32_t h = 2166136261u;
 
@@ -98,6 +100,9 @@ int tclasses_get(struct tclasses *s, const uint8_t *px, struct tclass **c,
 		return -1;
 	(*c)->refs = 1;
 	(*c)->hash = h;
+	do
+		(*c)->id = ++tile_ids;
+	while ((*c)->id == 0 || (*c)->id == TILE_ID_NONE);
 	memcpy((*c)->px, v[best], TILE_PX);
 	s->slot[i] = *c;
 	s->n++;

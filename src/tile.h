@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #define TILE_PX 64
+#define TILE_ID_NONE UINT32_MAX
 
 struct tile {
 	uint32_t refs;
@@ -19,6 +20,7 @@ void tile_orient(const uint8_t *in, int k, uint8_t *out);
 struct tclass {
 	uint32_t refs;
 	uint32_t hash;
+	uint32_t id;
 	uint8_t px[TILE_PX];
 };
 
