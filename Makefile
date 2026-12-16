@@ -251,6 +251,10 @@ windows-check-unit:
 	$(MAKE) OUT=window CC=$(MINGW)-gcc BUILD=build/windows EXE=.exe \
 		UNIT_FLAGS=-g TUNDRA_LINK=-static TEST_RUN=$(WINE) check-unit
 
+windows-check: windows windows-check-unit
+	@TESSEL=build/windows/tessel.exe TESSEL_RUN=$(WINE) OUT=window \
+		sh tests/sys/run.sh
+
 clean:
 	rm -rf build $(TARGET)
 
@@ -275,8 +279,8 @@ check-unit: $(UNIT_TESTS)
 check: check-unit $(TARGET)
 	@$(TEST_ENV) TESSEL=./$(TARGET) OUT=$(OUT) sh tests/sys/run.sh
 
-.PHONY: all portable portable-check windows windows-check-unit install \
-	uninstall clean check check-unit
+.PHONY: all portable portable-check windows windows-check windows-check-unit \
+	install uninstall clean check check-unit
 
 PREFIX ?= /usr
 DESTDIR ?=
