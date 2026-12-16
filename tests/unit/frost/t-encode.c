@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "anim.c"
+#include "ase.c"
 #include "app.c"
 #include "decode.c"
 #include "doc.c"

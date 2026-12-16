@@ -223,7 +223,7 @@ static void run_pick(struct app *a, int kind) {
 	switch (kind) {
 	case RUN_PICK_OPEN:
 		run_filter.name = text_get(&a->text, TEXT_WINDOW_OPENABLE);
-		run_filter.pattern = "toap;png";
+		run_filter.pattern = "toap;png;aseprite;ase";
 		SDL_ShowOpenFileDialog(run_picked, k, run_win, &run_filter, 1, NULL,
 		                       false);
 		break;

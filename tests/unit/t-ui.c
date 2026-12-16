@@ -4,6 +4,8 @@
 
 #include "anim.c"
 #include "app.c"
+#include "ase.c"
+#include "asefile.h"
 #include "decode.c"
 #include "doc.c"
 #include "export.c"
@@ -823,6 +825,44 @@ static void test_import(void) {
 	free(png);
 }
 
+static void *ase_file(int blend, size_t *len) {
+	uint8_t px[4] = {1, 2, 3, 255};
+	struct af b;
+
+	af_header(&b, 2, 1, 1, 32, 1, 0);
+	af_frame(&b, 100);
+	af_layer(&b, 1 | 2, 0, 0, blend, 255, "Ink", 0);
+	af_cel(&b, 0, 0, 0, 1, 1, px, 4);
+	af_frame_end(&b);
+	af_frame(&b, 100);
+	af_link(&b, 0, 0);
+	af_frame_end(&b);
+	af_end(&b);
+	*len = b.n;
+	return b.p;
+}
+
+static void test_import_ase(void) {
+	char err[DOC_ERR];
+	size_t len;
+	void *ase = ase_file(0, &len);
+
+	fresh();
+	CHECK(app_read(&a, ase, len, "art/hero.aseprite", err) == 0 &&
+	          a.dlg == DLG_NONE && a.doc->nanims == 1 &&
+	          !strcmp(a.doc->anims[0].name, "hero") &&
+	          !strcmp(a.doc->layers[0].name, "Ink") && !a.path[0] &&
+	          !strcmp(app_shown(&a), "art/hero.aseprite") && app_modified(&a),
+	      "an aseprite file opens at once, as a drawing still to save");
+	free(ase);
+	ase = ase_file(1, &len);
+	CHECK(app_read(&a, ase, len, "art/hero.aseprite", err) == -2 &&
+	          !strcmp(err, text_get(&a.text, TEXT_ERR_ASE_BLEND)) &&
+	          !strcmp(app_shown(&a), "art/hero.aseprite"),
+	      "one it cannot keep says why and leaves the drawing");
+	free(ase);
+}
+
 static void test_no_dialog(void) {
 	fresh();
 	app_dialogs(&a, 0);
@@ -864,6 +904,7 @@ int main(void) {
 	test_no_dialog();
 	test_export();
 	test_import();
+	test_import_ase();
 	app_free(&a);
 	app_free(&b);
 	free(th);

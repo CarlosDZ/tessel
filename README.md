@@ -26,6 +26,14 @@ the base. An image brings up to 255 colours besides the clear one, in the order
 of its palette if it has one. In Tundra `tessel gato.png` imports into
 `gato.toap`, and stops if that file exists.
 
+Open takes an Aseprite file too, and brings its layers, frames with their
+times, tags as animations and its palette; the first frame is the base. Without
+tags, every frame makes one animation. A ping-pong plays its frames back, and a
+tag that repeats has them that many times. Groups and reference layers go; tiles
+are drawn as pixels. A file with more than 255 colors, with a layer or cel
+below full opacity, with blend modes, or with a cel that moves its layer is
+refused, and says why.
+
 Export writes a frame as PNG, a sheet of the frames of an animation, or of all
 of them a row each, as PNG, an animation as GIF or APNG, and the drawing as
 `.toa`, at a scale of 1 to 16. A GIF has no half alpha: a colour under half is
@@ -88,6 +96,10 @@ them.
 `make check` adds the tests of the built program. `make portable-check` does
 both for the portable build, and `make windows-check` for the Windows build,
 under Wine; `make windows-check-unit` runs only its unit tests.
+
+`make fuzz` runs the reader of Aseprite files under libFuzzer, with clang, for
+`FUZZ_TIME` seconds (60 by default), from seeds it writes itself; each file it
+opens must also save and load as a project.
 
 The unit tests of the window open it with the offscreen driver of SDL3, drive
 it with events and compare its frames with the captures in `tests/ref`; a

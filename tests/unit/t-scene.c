@@ -4,6 +4,7 @@
 
 #include "anim.c"
 #include "app.c"
+#include "ase.c"
 #include "decode.c"
 #include "doc.c"
 #include "export.c"

@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "ase.h"
 #include "decode.h"
 #include "export.h"
 #include "import.h"
@@ -446,9 +447,18 @@ static int app_fail(struct app *a, int rc, int text) {
 	return rc;
 }
 
+static int app_imported(struct app *a, struct doc *d, const char *from) {
+	char target[APP_PATH];
+
+	snprintf(target, sizeof(target), "%s", a->dialogs ? "" : a->path);
+	app_open(a, d, target);
+	snprintf(a->from, sizeof(a->from), "%s", from);
+	a->saved = doc_version(d) + 1;
+	return 0;
+}
+
 static int app_import(struct app *a) {
-	char target[APP_PATH], from[APP_PATH], layer[DOC_LABEL + 1],
-	    anim[TTOA_NAME_MAX + 1];
+	char from[APP_PATH], layer[DOC_LABEL + 1], anim[TTOA_NAME_MAX + 1];
 	const char *one[] = {"1"};
 	struct doc *d;
 	int w, h, why, rc;
@@ -463,13 +473,9 @@ static int app_import(struct app *a) {
 	if (rc < 0)
 		return app_fail(a, rc,
 		                why == IMPORT_COLORS ? TEXT_ERR_COLORS : TEXT_ERR_CELL);
-	snprintf(target, sizeof(target), "%s", a->dialogs ? "" : a->path);
 	snprintf(from, sizeof(from), "%s", a->img_from);
 	app_close(a);
-	app_open(a, d, target);
-	snprintf(a->from, sizeof(a->from), "%s", from);
-	a->saved = doc_version(d) + 1;
-	return 0;
+	return app_imported(a, d, from);
 }
 
 static int app_ok(struct app *a) {
@@ -1603,7 +1609,40 @@ void app_export_done(struct app *a, const char *path, int rc, const char *why) {
 		app_say(a, TEXT_ERR_EXPORT_SIZE, NULL, NULL);
 }
 
-int app_imports(const void *buf, size_t len) { return decode_png(buf, len); }
+int app_imports(const void *buf, size_t len) {
+	return decode_png(buf, len) || ase_is(buf, len);
+}
+
+static const int app_ase_why[] = {
+    [IMPORT_COLORS] = TEXT_ERR_ASE_COLORS,
+    [IMPORT_SIZE] = TEXT_ERR_ASE_SIZE,
+    [IMPORT_BROKEN] = TEXT_ERR_ASE_BROKEN,
+    [IMPORT_OPACITY] = TEXT_ERR_ASE_OPACITY,
+    [IMPORT_BLEND] = TEXT_ERR_ASE_BLEND,
+    [IMPORT_ORDER] = TEXT_ERR_ASE_ORDER,
+    [IMPORT_EXTERNAL] = TEXT_ERR_ASE_EXTERNAL,
+};
+
+static int app_ase(struct app *a, const void *buf, size_t len, const char *path,
+                   char *err) {
+	char anim[TTOA_NAME_MAX + 1];
+	struct doc *d;
+	int rc, why;
+
+	import_name(path, anim, sizeof(anim));
+	rc = ase_import(buf, len, text_get(&a->text, TEXT_LAYERS_LAYER), anim, &d,
+	                &why);
+	if (rc == -2)
+		snprintf(err, DOC_ERR, "%s",
+		         text_get(&a->text, why > IMPORT_OK && why <= IMPORT_EXTERNAL
+		                                ? app_ase_why[why]
+		                                : TEXT_ERR_ASE_BROKEN));
+	if (rc < 0)
+		return rc;
+	if (a->dlg == DLG_IMPORT)
+		app_close(a);
+	return app_imported(a, d, path);
+}
 
 int app_read(struct app *a, const void *buf, size_t len, const char *path,
              char *err) {
@@ -1612,7 +1651,9 @@ int app_read(struct app *a, const void *buf, size_t len, const char *path,
 	int rc;
 
 	err[0] = 0;
-	if (!app_imports(buf, len)) {
+	if (ase_is(buf, len))
+		return app_ase(a, buf, len, path, err);
+	if (!decode_png(buf, len)) {
 		if ((rc = project_load(buf, len, &d, err)) < 0)
 			return rc;
 		return app_open(a, d, path);

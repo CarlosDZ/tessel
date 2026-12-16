@@ -326,8 +326,29 @@ check-unit: $(UNIT_TESTS)
 check: check-unit $(TARGET)
 	@$(TEST_ENV) TESSEL=./$(TARGET) OUT=$(OUT) sh tests/sys/run.sh
 
+FUZZ_CC = clang
+FUZZ_TIME = 60
+FUZZ_BUILD = $(BUILD)/fuzz
+FUZZ_FLAGS = -g -O1 -fno-omit-frame-pointer -fno-sanitize-recover=all \
+             -fsanitize=fuzzer,address,undefined
+
+$(FUZZ_BUILD)/fuzz-ase: tests/fuzz/fuzz-ase.c $(SRCS) $(HDRS) $(GENS)
+	@mkdir -p $(dir $@)
+	$(FUZZ_CC) $(TUNDRA_STD) $(CPPFLAGS) $(FUZZ_FLAGS) $(TUNDRA_INC) \
+		$(TUNDRA_DEFS) -o $@ $< $(TUNDRA_LIBS)
+
+$(FUZZ_BUILD)/seed-ase: tests/fuzz/seed-ase.c tests/unit/asefile.h
+	@mkdir -p $(dir $@)
+	$(CC) $(TUNDRA_STD) $(CPPFLAGS) $(CFLAGS) -Itests/unit -o $@ $< -lz
+
+fuzz: $(FUZZ_BUILD)/fuzz-ase $(FUZZ_BUILD)/seed-ase
+	@rm -rf $(FUZZ_BUILD)/corpus && mkdir -p $(FUZZ_BUILD)/corpus
+	@$(FUZZ_BUILD)/seed-ase $(FUZZ_BUILD)/corpus
+	$(TEST_ENV) $(FUZZ_BUILD)/fuzz-ase -max_total_time=$(FUZZ_TIME) \
+		-max_len=8192 -artifact_prefix=$(FUZZ_BUILD)/ $(FUZZ_BUILD)/corpus
+
 .PHONY: all portable portable-check windows windows-check windows-check-unit \
-	windows-dist dist-windows install uninstall clean check check-unit
+	windows-dist dist-windows install uninstall clean check check-unit fuzz
 
 PREFIX ?= /usr
 DESTDIR ?=

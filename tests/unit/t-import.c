@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "anim.c"
+#include "ase.c"
 #include "decode.c"
 #include "doc.c"
 #include "export.c"
@@ -10,6 +11,8 @@
 #include "png.c"
 #include "project.c"
 #include "test.h"
+#include "text-langs.c"
+#include "text.c"
 #include "theme.c"
 #include "tile.c"
 #include "undo.c"
