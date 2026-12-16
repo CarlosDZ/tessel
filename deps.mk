@@ -9,6 +9,8 @@ CONF_SHA256 = c82bad34f0b267c8740d7dca9b9d7e6126a08935b3ff270f9d91c2286ceebd44
 WUFFS_VERSION = 0.4.0-alpha.12
 WUFFS_URL = https://raw.githubusercontent.com/google/wuffs/v$(WUFFS_VERSION)/release/c/wuffs-v0.4.c
 WUFFS_SHA256 = 458066457347bd6d9bc3c906aa8292bea4488577727569ddd9436fdd89d5f04d
+WUFFS_LICENSE_URL = https://raw.githubusercontent.com/google/wuffs/v$(WUFFS_VERSION)/LICENSE
+WUFFS_LICENSE_SHA256 = f8ac2c75e7f629a87565c80d61ff9fe5aa15cdea0bda997d52a4dc13fdbd19cb
 
 DRAW_VERSION = 0.7_0
 DRAW_URL = https://github.com/CarlosDZ/tundra-libdraw/archive/refs/tags/v$(DRAW_VERSION).tar.gz

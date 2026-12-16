@@ -1,6 +1,6 @@
 CC = gcc
 MINGW ?= x86_64-w64-mingw32
-WINE ?= wine
+WINE ?= env WINEDLLOVERRIDES=winemenubuilder.exe=d wine
 VERSION = $(shell grep '^version=' metapkg | cut -d= -f2)
 
 OUT ?= frost
@@ -48,6 +48,7 @@ FT_SRC ?= $(DEPS)/freetype-$(FT_VERSION)
 ZLIB_SRC ?= $(DEPS)/zlib-$(ZLIB_VERSION)
 DEJAVU_SRC ?= $(DEPS)/dejavu-$(DEJAVU_VERSION)
 NERD_SRC ?= $(DEPS)/nerd-$(NERD_VERSION)
+WUFFS_LICENSE ?= $(DEPS)/wuffs-license-$(WUFFS_VERSION)
 FETCHED = $(filter $(DEPS)/%,$(TOA_SRC) $(CONF_SRC) $(WUFFS_SRC) $(DRAW_SRC) \
           $(SDL_SRC) $(PIXMAN_SRC) $(FT_SRC) $(ZLIB_SRC) $(DEJAVU_SRC) \
           $(NERD_SRC))
@@ -242,6 +243,9 @@ $(DEPS)/tundra-libconf-$(CONF_VERSION):
 $(DEPS)/wuffs-$(WUFFS_VERSION):
 	sh tools/fetch.sh $(WUFFS_URL) $(WUFFS_SHA256) $@
 
+$(DEPS)/wuffs-license-$(WUFFS_VERSION):
+	sh tools/fetch.sh $(WUFFS_LICENSE_URL) $(WUFFS_LICENSE_SHA256) $@
+
 -include $(DEPFILES)
 
 $(OBJS): Makefile metapkg $(GEN)/text-ids.h
@@ -256,16 +260,45 @@ portable:
 portable-check:
 	$(MAKE) $(PORTABLE) check
 
+WINDOWS = OUT=window CC=$(MINGW)-gcc BUILD=build/windows \
+          TARGET=build/windows/tessel.exe TUNDRA_LINK="-static -mwindows -s"
+MAKENSIS ?= makensis
+DIST = tessel-$(VERSION)-windows-x64
+STAGE = $(BUILD)/stage
+
 windows:
-	$(MAKE) OUT=window CC=$(MINGW)-gcc BUILD=build/windows \
-		TARGET=build/windows/tessel.exe TUNDRA_LINK="-static -mwindows"
+	$(MAKE) $(WINDOWS)
+
+windows-dist:
+	$(MAKE) $(WINDOWS) dist-windows
+
+dist-windows: $(TARGET) $(WUFFS_LICENSE) LICENSE pkg/licenses.txt \
+		pkg/windows/tessel.nsi pkg/windows/tessel.ico
+	rm -rf $(STAGE) $(BUILD)/$(DIST).zip $(BUILD)/$(DIST)-setup.exe
+	mkdir -p $(STAGE)/licenses
+	cp $(TARGET) $(STAGE)/tessel.exe
+	cp LICENSE $(STAGE)/LICENSE.txt
+	cp pkg/licenses.txt $(STAGE)/licenses/README.txt
+	cp $(SDL_SRC)/LICENSE.txt $(STAGE)/licenses/SDL3.txt
+	cp $(PIXMAN_SRC)/COPYING $(STAGE)/licenses/pixman.txt
+	cp $(FT_SRC)/docs/FTL.TXT $(STAGE)/licenses/FreeType.txt
+	cp $(ZLIB_SRC)/LICENSE $(STAGE)/licenses/zlib.txt
+	cp $(WUFFS_LICENSE)/LICENSE $(STAGE)/licenses/wuffs.txt
+	cp $(DEJAVU_SRC)/LICENSE $(STAGE)/licenses/DejaVu.txt
+	cat $(NERD_SRC)/LICENSE $(NERD_SRC)/README.md \
+		> $(STAGE)/licenses/SymbolsNerdFont.txt
+	cd $(STAGE) && zip -qrX9 ../$(DIST).zip .
+	$(MAKENSIS) -V2 -DVERSION=$(VERSION) -DVERSION4=$(subst _,.,$(VERSION)).0 \
+		-DSTAGE=$$(realpath -m --relative-to=pkg/windows $(STAGE)) \
+		-DOUTFILE=$$(realpath -m --relative-to=pkg/windows \
+			$(BUILD)/$(DIST)-setup.exe) pkg/windows/tessel.nsi
 
 windows-check-unit:
 	$(MAKE) OUT=window CC=$(MINGW)-gcc BUILD=build/windows EXE=.exe \
-		UNIT_FLAGS=-g TUNDRA_LINK=-static TEST_RUN=$(WINE) check-unit
+		UNIT_FLAGS=-g TUNDRA_LINK=-static TEST_RUN="$(WINE)" check-unit
 
 windows-check: windows windows-check-unit
-	@TESSEL=build/windows/tessel.exe TESSEL_RUN=$(WINE) OUT=window \
+	@TESSEL=build/windows/tessel.exe TESSEL_RUN="$(WINE)" OUT=window \
 		sh tests/sys/run.sh
 
 clean:
@@ -293,7 +326,7 @@ check: check-unit $(TARGET)
 	@$(TEST_ENV) TESSEL=./$(TARGET) OUT=$(OUT) sh tests/sys/run.sh
 
 .PHONY: all portable portable-check windows windows-check windows-check-unit \
-	install uninstall clean check check-unit
+	windows-dist dist-windows install uninstall clean check check-unit
 
 PREFIX ?= /usr
 DESTDIR ?=

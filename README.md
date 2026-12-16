@@ -23,6 +23,11 @@ In Tundra, Tessel runs in tundra-frost 0.6_1 or later. The colours of the
 interface come from the theme of the system, `/etc/tundra/theme` and
 `~/.config/tundra/theme`, and its icons are Nerd Font symbols.
 
+In the window, the tip of a pen paints with the first colour and its eraser
+end erases while it touches; its buttons act as the right and middle buttons of
+the mouse. Pressure and tilt can be turned off in the settings. On Windows the
+pen goes through Windows Ink, which some tablet drivers leave off.
+
 The window carries the Tundra dark theme and its fonts, DejaVu Sans Mono and
 Symbols Nerd Font Mono. A `theme` file next to the settings lies over that
 theme.
@@ -42,6 +47,7 @@ does not run in a terminal, `2` on invalid usage or, in Tundra, without a file.
 | `make` | `tessel` for Tundra, drawing in tundra-frost |
 | `make portable` | `build/portable/tessel`, the window for other Linux systems |
 | `make windows` | `build/windows/tessel.exe` with MinGW-w64, without DLLs |
+| `make windows-dist` | the zip and the installer, `build/windows/tessel-<version>-windows-x64.zip` and `-setup.exe` |
 
 `make` links the tundra-libtoa and tundra-libconf of the system, or those built
 in a sibling `../tundra-libtoa` (`TOA_DEV`) and `../tundra-libconf`
@@ -50,6 +56,12 @@ the versions pinned in `deps.mk` with `curl`, checks their SHA-256 and keeps
 them in `build/deps`. `TOA_SRC`, `CONF_SRC`, `WUFFS_SRC`, `DRAW_SRC`,
 `SDL_SRC`, `PIXMAN_SRC`, `FT_SRC`, `ZLIB_SRC`, `DEJAVU_SRC` and `NERD_SRC`
 point to other source trees.
+
+The installer installs Tessel for the user who runs it, without asking for an
+administrator, in `%LOCALAPPDATA%\Programs\Tessel`, with an entry in the Start
+menu, `.toap` files opening in Tessel, and an uninstaller. The zip runs without
+installing. Both carry the licenses in `licenses`. `make windows-dist` needs
+`zip` and `makensis` from NSIS (`MAKENSIS`).
 
 SDL3 is built with CMake, so the portable builds need `cmake` and a C++
 compiler, and the Linux one the headers of X11, Wayland, xkbcommon, EGL and
@@ -60,8 +72,8 @@ them.
 
 `make check-unit` builds and runs the unit tests with ASan and UBSan, and
 `make check` adds the tests of the built program. `make portable-check` does
-both for the portable build, and `make windows-check-unit` runs the unit tests
-built for Windows under Wine.
+both for the portable build, and `make windows-check` for the Windows build,
+under Wine; `make windows-check-unit` runs only its unit tests.
 
 The unit tests of the window open it with the offscreen driver of SDL3, drive
 it with events and compare its frames with the captures in `tests/ref`; a
@@ -87,7 +99,7 @@ GPL-3.0-or-later. The portable builds carry, each under its own license:
 | SDL3, zlib | zlib |
 | pixman | MIT |
 | FreeType | FreeType License |
-| wuffs | Apache-2.0 |
+| wuffs | MIT or Apache-2.0 |
 | DejaVu fonts | Bitstream Vera license, changes in the public domain |
 | Symbols Nerd Font | MIT, and the licenses of the icon sets it gathers |
 

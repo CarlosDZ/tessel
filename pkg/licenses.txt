@@ -1,0 +1,19 @@
+Tessel is free software under the GNU General Public License, version 3 or
+later: see LICENSE.txt. So are tundra-libtoa, tundra-libconf and
+tundra-libdraw, which it carries. Its source code is at
+https://github.com/CarlosDZ/tessel.
+
+It also carries, each under its own license, in this folder:
+
+  SDL3                zlib license                  SDL3.txt
+  pixman              MIT                           pixman.txt
+  FreeType            FreeType License              FreeType.txt
+  zlib                zlib license                  zlib.txt
+  wuffs               MIT or Apache-2.0             wuffs.txt
+  DejaVu fonts        Bitstream Vera license        DejaVu.txt
+  Symbols Nerd Font   MIT, and the licenses of      SymbolsNerdFont.txt
+                      the icon sets it gathers
+
+Portions of this software are copyright (c) 2026 The FreeType Project
+(https://freetype.org). All rights reserved.
+
