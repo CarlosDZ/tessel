@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "project.h"
 #include "tile.h"
 
 static void import_color(struct doc_color *dc, uint32_t c) {
@@ -251,4 +252,157 @@ void import_clean(const char *s, size_t len, char *out, size_t n) {
 	out[k] = 0;
 	if (!k)
 		snprintf(out, n, "%s", "anim");
+}
+
+int import_is_toa(const void *data, size_t len) {
+	const char *p = data;
+
+	return len > 3 && p[0] == 'T' && p[1] == 'O' && p[2] == 'A' && p[3] != 'P';
+}
+
+static void import_cells(const uint16_t *map, size_t n, uint32_t *out) {
+	for (size_t i = 0; i < n; i++)
+		out[i] = (map[i] & TTOA_CELL_TILE) |
+		         (map[i] & TTOA_CELL_HFLIP ? TTOAP_CELL_HFLIP : 0) |
+		         (map[i] & TTOA_CELL_VFLIP ? TTOAP_CELL_VFLIP : 0);
+}
+
+static int import_chg(struct ttoa_palchg **chg, uint32_t *n, uint32_t *cap,
+                      int e, const struct ttoa_color *c) {
+	if (*n == IMPORT_PALCHG_MAX)
+		return -2;
+	if (*n == *cap) {
+		uint32_t nc = *cap ? *cap * 2 : 256;
+		struct ttoa_palchg *p = realloc(*chg, nc * sizeof(*p));
+
+		if (!p)
+			return -1;
+		*chg = p;
+		*cap = nc;
+	}
+	(*chg)[(*n)++] = (struct ttoa_palchg){(uint16_t)e, 0, *c};
+	return 0;
+}
+
+static int import_toap(const struct ttoa *t, const char *layer, int nframes,
+                       struct doc **out, int *why, char *err) {
+	size_t cells = (size_t)t->cols * (size_t)t->rows, size;
+	struct ttoa_color pal[TTOAP_PALETTE_MAX];
+	struct ttoap_layer lay = {0, 0};
+	uint32_t *maps = calloc((size_t)nframes * cells, sizeof(*maps));
+	uint32_t *cels = calloc((size_t)nframes, sizeof(*cels)), npal = 0, cap = 0;
+	struct ttoap_frame *frames = calloc((size_t)nframes, sizeof(*frames));
+	struct ttoa_anim *anims = calloc((size_t)t->nanims + 1, sizeof(*anims));
+	uint8_t *tiles = calloc((size_t)t->ntiles * TILE_PX + 1, 1);
+	uint16_t *map = malloc(cells * sizeof(*map));
+	struct ttoa_palchg *chg = NULL;
+	int entries = 1 << t->bpp, k = 1, rc = -1;
+	void *buf = NULL;
+
+	if (!maps || !cels || !frames || !anims || !tiles || !map)
+		goto out;
+	for (int i = 0; i < t->ntiles; i++)
+		for (int p = 0; p < TILE_PX; p++)
+			tiles[(size_t)i * TILE_PX + (size_t)p] =
+			    (uint8_t)ttoa_pixel(ttoa_tile(t, i + 1), t->bpp, p % 8, p / 8);
+	import_cells(t->map, cells, maps);
+	cels[0] = 1;
+	for (int a = 0; a < t->nanims; a++) {
+		const struct ttoa_anim *an = &t->anims[a];
+
+		anims[a] =
+		    (struct ttoa_anim){an->name, an->flags, (uint16_t)k, an->nframes};
+		memcpy(map, t->map, cells * sizeof(*map));
+		memcpy(pal, t->palette, (size_t)entries * sizeof(*pal));
+		for (int j = 0; j < an->nframes; j++, k++) {
+			uint32_t first = npal;
+
+			ttoa_step(t, an->first + j, map, pal);
+			for (int e = 1; e < entries; e++)
+				if (memcmp(&pal[e], &t->palette[e], sizeof(pal[e])) &&
+				    (rc = import_chg(&chg, &npal, &cap, e, &pal[e])) < 0)
+					goto out;
+			frames[k] = (struct ttoap_frame){t->frames[an->first + j].duration,
+			                                 (uint16_t)(npal - first), first};
+			import_cells(map, cells, maps + (size_t)k * cells);
+			cels[k] = (uint32_t)k + 1;
+		}
+	}
+	{
+		struct ttoap p = {
+		    .width = t->width,
+		    .height = t->height,
+		    .npal = entries,
+		    .nlayers = 1,
+		    .nanims = t->nanims,
+		    .nframes = nframes,
+		    .npalchg = npal,
+		    .nmaps = (uint32_t)nframes,
+		    .ntiles = (uint32_t)t->ntiles,
+		    .names_len = t->names_len,
+		    .text_len = strlen(layer) + 1,
+		    .palette = t->palette,
+		    .layers = &lay,
+		    .anims = anims,
+		    .frames = frames,
+		    .palchg = chg,
+		    .cels = cels,
+		    .maps = maps,
+		    .tiles = tiles,
+		    .names = t->names,
+		    .text = layer,
+		};
+
+		rc = -2;
+		if (!(size = ttoap_size(&p)))
+			goto out;
+		rc = -1;
+		if (!(buf = malloc(size)))
+			goto out;
+		if (ttoap_write(&p, buf, size) < 0) {
+			snprintf(err, DOC_ERR, "%s", p.err);
+			*why = IMPORT_BROKEN;
+			rc = -2;
+			goto out;
+		}
+	}
+	rc = project_load(buf, size, out, err);
+	if (rc == -2)
+		*why = IMPORT_BROKEN;
+out:
+	if (rc == -2 && *why == IMPORT_OK)
+		*why = IMPORT_SIZE;
+	free(buf);
+	free(chg);
+	free(map);
+	free(tiles);
+	free(anims);
+	free(frames);
+	free(cels);
+	free(maps);
+	return rc;
+}
+
+int import_toa(const void *data, size_t len, const char *layer,
+               struct doc **out, int *why, char *err) {
+	struct ttoa t;
+	int nframes = 1;
+
+	*out = NULL;
+	*why = IMPORT_OK;
+	err[0] = 0;
+	if (ttoa_open(data, len, &t) < 0) {
+		snprintf(err, DOC_ERR, "%s", t.err);
+		*why = IMPORT_BROKEN;
+		return -2;
+	}
+	for (int a = 0; a < t.nanims; a++)
+		nframes += t.anims[a].nframes;
+	if (nframes > TTOA_FRAMES_MAX ||
+	    (uint64_t)nframes * (uint64_t)t.cols * (uint64_t)t.rows >
+	        IMPORT_CELLS_MAX) {
+		*why = IMPORT_SIZE;
+		return -2;
+	}
+	return import_toap(&t, layer, nframes, out, why, err);
 }

@@ -26,6 +26,9 @@ the base. An image brings up to 255 colours besides the clear one, in the order
 of its palette if it has one. In Tundra `tessel gato.png` imports into
 `gato.toap`, and stops if that file exists.
 
+Open takes a `.toa` too, as a drawing of one layer with its frames,
+animations and palette, to be saved as a `.toap`.
+
 Open takes an Aseprite file too, and brings its layers, frames with their
 times, tags as animations and its palette; the first frame is the base. Without
 tags, every frame makes one animation. A ping-pong plays its frames back, and a

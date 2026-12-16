@@ -823,6 +823,25 @@ static void test_import(void) {
 	CHECK(!strcmp(a.path, "art/walk.toap") && app_modified(&a) && a.doc->w == 8,
 	      "in Tundra the import keeps the file it will save to");
 	app_dialogs(&a, 1);
+	{
+		void *toa;
+		size_t n;
+
+		if (export_build(a.doc,
+		                 &(struct export_opts){EXPORT_TOA, 0, 0, 0, 0, 1, NULL},
+		                 &toa, &n, err) < 0)
+			abort();
+		fresh();
+		CHECK(app_imports(toa, n) &&
+		          app_read(&a, toa, n, "art/cat.toa", err) == 0 &&
+		          !a.path[0] && !strcmp(app_shown(&a), "art/cat.toa") &&
+		          app_modified(&a) && a.doc->w == 8 &&
+		          !strcmp(a.doc->layers[0].name, "Layer 1"),
+		      "a toa opens as a drawing with no file yet");
+		app_project_name(a.from, name, sizeof(name));
+		CHECK(!strcmp(name, "art/cat.toap"), "saved next to it as a toap");
+		free(toa);
+	}
 	free(png);
 }
 

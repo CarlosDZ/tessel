@@ -204,6 +204,68 @@ static void test_name(void) {
 	CHECK(strlen(n) == 31 && doc_name_ok(n), "a long one is cut to 31");
 }
 
+static void test_toa(void) {
+	static const struct doc_color pal[3] = {
+	    {{TTOA_FIXED, 0, 0, 0, 0, 0, 0}, ""},
+	    {{TTOA_FIXED, 255, 1, 2, 3, 0, 0}, ""},
+	    {{TTOA_NAMED, 255, 4, 5, 6, 0, 0}, "accent"}};
+	struct doc_color c = {{TTOA_FIXED, 255, 9, 8, 7, 0, 0}, ""};
+	struct doc *d, *back;
+	char err[DOC_ERR];
+	void *buf, *toap, *cut;
+	size_t len, plen;
+	int why, same = 1, bad = 1;
+
+	if (doc_new(&d, 10, 9, pal, 3, "Line") < 0 ||
+	    doc_anim_add(d, 0, "run") < 0 || doc_frames_copy(d, 1, 1, 0, 1) < 0)
+		abort();
+	doc_begin(d);
+	doc_put(d, 0, 0, 3, 3, 2);
+	doc_put(d, 1, 0, 0, 0, 1);
+	doc_put(d, 2, 0, 9, 8, 2);
+	doc_end(d);
+	doc_frame_color(d, 2, 1, &c);
+	doc_flush(d);
+	if (export_build(d, &(struct export_opts){EXPORT_TOA, 0, 0, 0, 0, 1, NULL},
+	                 &buf, &len, err) < 0 ||
+	    project_save(d, &toap, &plen, err) < 0)
+		abort();
+	CHECK(import_is_toa(buf, len) && !import_is_toa(toap, plen),
+	      "a toa is told from a toap");
+	CHECK(import_toa(buf, len, "Layer 1", &back, &why, err) == 0 &&
+	          back->w == 10 && back->h == 9 && back->nlayers == 1 &&
+	          !strcmp(back->layers[0].name, "Layer 1") && back->nframes == 3 &&
+	          back->nanims == 1 && !strcmp(back->anims[0].name, "run") &&
+	          back->anims[0].first == 1 && back->anims[0].n == 2 &&
+	          back->anims[0].loop == d->anims[0].loop &&
+	          back->frames[1].duration == d->frames[1].duration,
+	      "a toa opens with its frames and animations");
+	for (int f = 0; f < 3; f++)
+		for (int y = 0; y < 9; y++)
+			for (int x = 0; x < 10; x++)
+				same &= doc_pixel(back, f, x, y) == doc_pixel(d, f, x, y);
+	CHECK(same, "pixel for pixel");
+	CHECK(back->pal[1].c.r == 1 && back->pal[2].c.kind == TTOA_NAMED &&
+	          !strcmp(back->pal[2].name, "accent") &&
+	          back->frames[2].npal == 1 && back->frames[2].pal[0].entry == 1 &&
+	          back->frames[2].pal[0].color.c.r == 9 &&
+	          back->frames[1].npal == 0,
+	      "with its palette, its named colours and the changes of a frame");
+	doc_free(back);
+	for (size_t n = 0; n < len; n++) {
+		if (!(cut = malloc(n + 1)))
+			abort();
+		memcpy(cut, buf, n);
+		bad &= import_toa(cut, n, "Layer 1", &back, &why, err) == -2 && !back &&
+		       why == IMPORT_BROKEN && err[0];
+		free(cut);
+	}
+	CHECK(bad, "a cut toa is refused at every length, with why");
+	free(toap);
+	free(buf);
+	doc_free(d);
+}
+
 int main(void) {
 	test_indexed();
 	test_true_color();
@@ -211,5 +273,6 @@ int main(void) {
 	test_round_trip();
 	test_bad();
 	test_name();
+	test_toa();
 	return test_summary();
 }

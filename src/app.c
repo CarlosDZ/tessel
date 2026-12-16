@@ -1670,7 +1670,7 @@ void app_export_done(struct app *a, const char *path, int rc, const char *why) {
 }
 
 int app_imports(const void *buf, size_t len) {
-	return decode_png(buf, len) || ase_is(buf, len);
+	return decode_png(buf, len) || ase_is(buf, len) || import_is_toa(buf, len);
 }
 
 static const int app_ase_why[] = {
@@ -1704,6 +1704,24 @@ static int app_ase(struct app *a, const void *buf, size_t len, const char *path,
 	return app_imported(a, d, path);
 }
 
+static int app_toa(struct app *a, const void *buf, size_t len, const char *path,
+                   char *err) {
+	char layer[DOC_LABEL + 1];
+	const char *one[] = {"1"};
+	struct doc *d;
+	int rc, why;
+
+	text_fill(layer, sizeof(layer), text_get(&a->text, TEXT_LAYERS_LAYER), one,
+	          1);
+	if ((rc = import_toa(buf, len, layer, &d, &why, err)) == -2 && !err[0])
+		snprintf(err, DOC_ERR, "%s", text_get(&a->text, TEXT_ERR_ASE_SIZE));
+	if (rc < 0)
+		return rc;
+	if (a->dlg == DLG_IMPORT)
+		app_close(a);
+	return app_imported(a, d, path);
+}
+
 int app_read(struct app *a, const void *buf, size_t len, const char *path,
              char *err) {
 	struct image *im;
@@ -1713,6 +1731,8 @@ int app_read(struct app *a, const void *buf, size_t len, const char *path,
 	err[0] = 0;
 	if (ase_is(buf, len))
 		return app_ase(a, buf, len, path, err);
+	if (import_is_toa(buf, len))
+		return app_toa(a, buf, len, path, err);
 	if (!decode_png(buf, len)) {
 		if ((rc = project_load(buf, len, &d, err)) < 0)
 			return rc;

@@ -290,7 +290,7 @@ window {
 	start = "tessel: sin ventana: {1}"
 	font = "tessel: sin fuente: {1}"
 	projects = "Proyectos de Tessel"
-	openable = "Proyectos, PNG y Aseprite"
+	openable = "Proyectos, toa, PNG y Aseprite"
 	png_files = "Imágenes PNG"
 	gif_files = "Animaciones GIF"
 	toa_files = "Dibujos toa"

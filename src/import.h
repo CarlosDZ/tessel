@@ -7,6 +7,8 @@
 #include "doc.h"
 
 #define IMPORT_SLOTS 1024
+#define IMPORT_CELLS_MAX (1u << 24)
+#define IMPORT_PALCHG_MAX (1u << 20)
 
 enum import_why {
 	IMPORT_OK,
@@ -38,5 +40,8 @@ int import_cel(struct doc *d, int f, int l, const uint8_t *px, size_t stride,
                struct rect r);
 void import_name(const char *path, char *out, size_t n);
 void import_clean(const char *s, size_t len, char *out, size_t n);
+int import_is_toa(const void *data, size_t len);
+int import_toa(const void *data, size_t len, const char *layer,
+               struct doc **out, int *why, char *err);
 
 #endif
