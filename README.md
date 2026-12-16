@@ -108,6 +108,10 @@ compiler, and the Linux one the headers of X11, Wayland, xkbcommon, EGL and
 D-Bus; SDL3 loads those libraries when the window opens, if the system has
 them.
 
+Every push to `main` builds the tar.gz, the zip and the installer in GitHub
+Actions, the Linux one against glibc 2.28, and keeps them for 14 days. A tag
+`v<version>` leaves them in a draft release, with their `SHA256SUMS`.
+
 ## Tests
 
 `make check-unit` builds and runs the unit tests with ASan and UBSan, and

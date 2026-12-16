@@ -3,7 +3,11 @@ name: build
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   linux:
@@ -25,6 +29,12 @@ jobs:
           newest=$(objdump -T build/portable/tessel | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
           echo "newest glibc symbol: $newest"
           test "$(printf '%s\nGLIBC_2.28\n' "$newest" | sort -V | tail -1)" = GLIBC_2.28
+      - run: make linux-dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: build/portable/tessel-*-linux-x64.tar.gz
+          retention-days: 14
 
   windows:
     runs-on: ubuntu-24.04
@@ -37,4 +47,30 @@ jobs:
         env:
           WINEDEBUG: -all
       - run: make windows-dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            build/windows/tessel-*-windows-x64.zip
+            build/windows/tessel-*-windows-x64-setup.exe
+          retention-days: 14
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: cd dist && sha256sum -- * > SHA256SUMS
+      - run: >-
+          gh release create "$GITHUB_REF_NAME" dist/*
+          --repo "$GITHUB_REPOSITORY" --draft --verify-tag
+          --title "Tessel ${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
 
