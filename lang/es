@@ -269,4 +269,5 @@ err {
 	last = "El último se queda"
 	ramp = "Elige antes dos o más colores de la paleta"
 	no_ramp = "Elige antes una rampa"
+	no_dialog = "Tundra aún no tiene diálogo de ficheros: el fichero se da al abrir Tessel"
 }

@@ -102,6 +102,8 @@ int theme_parse(struct theme *t, const char *text, size_t len) {
 			int at;
 
 			if (!theme_find(t, it->key, &at)) {
+				if (t->n == THEME_MAX)
+					continue;
 				memmove(t->sorted + at + 1, t->sorted + at,
 				        (size_t)(t->n - at) * sizeof(*t->sorted));
 				t->sorted[at] = (uint16_t)t->n;

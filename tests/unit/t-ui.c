@@ -675,6 +675,29 @@ static void test_small(void) {
 	CHECK(1, "and every cell of it can be clicked");
 }
 
+static void test_no_dialog(void) {
+	fresh();
+	app_dialogs(&a, 0);
+	snprintf(a.path, sizeof(a.path), "%s", "cat.toap");
+	CHECK(!app_can(&a, ACT_OPEN) && !app_can(&a, ACT_SAVE_AS) &&
+	          !app_can(&a, ACT_THEME_VIEW) && app_can(&a, ACT_SAVE),
+	      "with no file dialog, open, save as and another theme are off");
+	CHECK(app_act(&a, ACT_OPEN, 1) == -2 && a.msg == TEXT_ERR_NO_DIALOG &&
+	          app_take_req(&a) == REQ_NONE,
+	      "open says there is no file dialog");
+	CHECK(app_act(&a, ACT_SAVE, 1) == 0 && app_take_req(&a) == REQ_SAVE,
+	      "save writes the file given");
+	app_new_doc(&a, 16, 8);
+	CHECK(!strcmp(a.path, "cat.toap") && a.doc->w == 16,
+	      "a new drawing keeps the file given");
+	a.path[0] = 0;
+	CHECK(app_act(&a, ACT_SAVE, 1) == -2 && app_take_req(&a) == REQ_NONE,
+	      "with no file, save has nowhere to write");
+	app_dialogs(&a, 1);
+	app_new_doc(&a, 8, 8);
+	CHECK(!a.path[0], "with a file dialog a new drawing has no file");
+}
+
 int main(void) {
 	th = theme_new();
 	if (!th || theme_parse(th, theme_text, sizeof(theme_text) - 1) < 0)
@@ -690,6 +713,7 @@ int main(void) {
 	test_bad_settings();
 	test_sweep();
 	test_small();
+	test_no_dialog();
 	app_free(&a);
 	app_free(&b);
 	free(th);

@@ -37,10 +37,16 @@ int app_tool_group(int tool) {
 	return -1;
 }
 
-void app_say(struct app *a, int text, const char *arg1, const char *arg2) {
+void app_say3(struct app *a, int text, const char *arg1, const char *arg2,
+              const char *arg3) {
 	a->msg = text;
 	snprintf(a->msg_arg[0], APP_ARG, "%s", arg1 ? arg1 : "");
 	snprintf(a->msg_arg[1], APP_ARG, "%s", arg2 ? arg2 : "");
+	snprintf(a->msg_arg[2], APP_ARG, "%s", arg3 ? arg3 : "");
+}
+
+void app_say(struct app *a, int text, const char *arg1, const char *arg2) {
+	app_say3(a, text, arg1, arg2, NULL);
 }
 
 static void app_pen(struct app *a) {
@@ -70,6 +76,24 @@ static void app_settings_err(struct app *a, const struct settings *s) {
 	app_say(a, TEXT_ERR_SETTINGS, line, detail);
 }
 
+void app_theme_err(struct app *a, const char *path, const struct theme *t) {
+	char line[16], detail[APP_ARG];
+	const char *arg[1] = {t->err_text};
+
+	snprintf(line, sizeof(line), "%d", t->err_line);
+	if (t->err == THEME_SYNTAX)
+		snprintf(detail, sizeof(detail), "%s", t->err_text);
+	else if (t->err == THEME_TWICE)
+		text_fill(detail, sizeof(detail),
+		          text_get(&a->text, TEXT_ERR_THEME_TWICE), arg, 1);
+	else
+		snprintf(detail, sizeof(detail), "%s",
+		         text_get(&a->text, t->err == THEME_BLOCK
+		                                ? TEXT_ERR_THEME_BLOCK
+		                                : TEXT_ERR_THEME_COLOR));
+	app_say3(a, TEXT_ERR_THEME, path, line, detail);
+}
+
 int app_init(struct app *a, const char *settings, size_t len) {
 	static struct settings bad;
 	int failed = 0;
@@ -80,6 +104,7 @@ int app_init(struct app *a, const char *settings, size_t len) {
 	a->zoom = 1;
 	a->fit = 1;
 	a->dir = 1;
+	a->dialogs = 1;
 	settings_init(&a->set);
 	if (settings && settings_read(&a->set, settings, len) < 0) {
 		bad = a->set;
@@ -148,6 +173,7 @@ int app_open(struct app *a, struct doc *d, const char *path) {
 }
 
 int app_new_doc(struct app *a, int w, int h) {
+	char path[APP_PATH];
 	struct doc_color pal[17];
 	struct doc *d;
 	char name[DOC_LABEL + 1];
@@ -170,10 +196,13 @@ int app_new_doc(struct app *a, int w, int h) {
 	          1);
 	if ((rc = doc_new(&d, w, h, pal, 17, name)) < 0)
 		return rc;
-	return app_open(a, d, NULL);
+	snprintf(path, sizeof(path), "%s", a->dialogs ? "" : a->path);
+	return app_open(a, d, path);
 }
 
 void app_theme(struct app *a, const struct theme *t) { a->theme = t; }
+
+void app_dialogs(struct app *a, int on) { a->dialogs = on; }
 
 void app_view_theme(struct app *a, struct theme *t) {
 	free(a->other);
@@ -549,6 +578,10 @@ int app_can(const struct app *a, int act) {
 	case ACT_PASTE:
 	case ACT_PUT:
 		return e->clip.px && doc_editable(d, e->layer);
+	case ACT_OPEN:
+	case ACT_SAVE_AS:
+	case ACT_THEME_VIEW:
+		return a->dialogs;
 	case ACT_THEME_BACK:
 		return a->other != NULL;
 	case ACT_LAYER_DEL:
@@ -692,7 +725,7 @@ static int app_cursor(struct app *a, int dx, int dy, int count) {
 	return rc;
 }
 
-static struct rect app_visual(const struct app *a) {
+struct rect app_visual(const struct app *a) {
 	int x0 = a->vx < a->cx ? a->vx : a->cx, y0 = a->vy < a->cy ? a->vy : a->cy;
 	int x1 = a->vx < a->cx ? a->cx : a->vx, y1 = a->vy < a->cy ? a->cy : a->vy;
 
@@ -825,8 +858,12 @@ static int app_run(struct app *a, int act, int count) {
 	struct ed *e = &a->ed;
 	int rc = 0, ai;
 
-	if (!app_can(a, act))
+	if (!app_can(a, act)) {
+		if (!a->dialogs && a->dlg == DLG_NONE && !a->edit &&
+		    (act == ACT_OPEN || act == ACT_SAVE_AS || act == ACT_THEME_VIEW))
+			app_say(a, TEXT_ERR_NO_DIALOG, NULL, NULL);
 		return -2;
+	}
 	if (count < 1)
 		count = 1;
 	a->msg = 0;
@@ -842,6 +879,8 @@ static int app_run(struct app *a, int act, int count) {
 	case ACT_OPEN:
 		return app_guard(a, act) ? 0 : app_request(a, REQ_OPEN);
 	case ACT_SAVE:
+		if (!a->path[0] && !a->dialogs)
+			return app_fail(a, -2, TEXT_ERR_NO_DIALOG);
 		return app_request(a, a->path[0] ? REQ_SAVE : REQ_SAVE_AS);
 	case ACT_SAVE_AS:
 		return app_request(a, REQ_SAVE_AS);

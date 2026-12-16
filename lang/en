@@ -269,4 +269,5 @@ err {
 	last = "The last one stays"
 	ramp = "Choose two or more colors of the palette first"
 	no_ramp = "Choose a ramp first"
+	no_dialog = "Tundra has no file dialog yet: the file is given when Tessel starts"
 }

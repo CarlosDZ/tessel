@@ -830,7 +830,11 @@ static void ui_status(struct app *a) {
 		x = ui_right(a, x, ui_fill(a, TEXT_STATUS_FRAME, n1, n2));
 	}
 	if (a->msg) {
-		left = ui_fill(a, a->msg, a->msg_arg[0], a->msg_arg[1]);
+		const char *args[] = {a->msg_arg[0], a->msg_arg[1], a->msg_arg[2]};
+		char buf[256];
+
+		text_fill(buf, sizeof(buf), text_get(&a->text, a->msg), args, 3);
+		left = ui_str(a, buf);
 	} else if (a->seq.n || a->seq.count) {
 		struct binding b = {0, a->seq.n, {{0, 0}}};
 		char keys[96];

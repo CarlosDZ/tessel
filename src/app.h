@@ -217,8 +217,9 @@ struct app {
 	struct drop drop;
 
 	int req;
+	int dialogs;
 	int msg;
-	char msg_arg[2][APP_ARG];
+	char msg_arg[3][APP_ARG];
 
 	char (*langs)[64];
 	int dscroll;
@@ -234,6 +235,8 @@ void app_free(struct app *a);
 int app_open(struct app *a, struct doc *d, const char *path);
 int app_new_doc(struct app *a, int w, int h);
 void app_theme(struct app *a, const struct theme *t);
+void app_dialogs(struct app *a, int on);
+void app_theme_err(struct app *a, const char *path, const struct theme *t);
 void app_view_theme(struct app *a, struct theme *t);
 void app_resize(struct app *a, int cols, int rows, int cw, int ch);
 int app_act(struct app *a, int act, int count);
@@ -245,6 +248,8 @@ uint64_t app_tick(struct app *a, uint64_t now);
 int app_take_req(struct app *a);
 void app_saved(struct app *a, const char *path);
 void app_say(struct app *a, int text, const char *arg1, const char *arg2);
+void app_say3(struct app *a, int text, const char *arg1, const char *arg2,
+              const char *arg3);
 size_t app_settings(const struct app *a, char *out, size_t n);
 int app_anim(const struct app *a);
 int app_preview_frame(const struct app *a);
@@ -253,6 +258,7 @@ int app_set_prop(struct app *a, int prop, int v);
 void app_prop_range(const struct app *a, int prop, int *lo, int *hi);
 int app_modified(const struct app *a);
 int app_doc_at(const struct app *a, int px, int py, int *x, int *y);
+struct rect app_visual(const struct app *a);
 void app_zoom(struct app *a, int z, int px, int py);
 const char *app_act_name(int act);
 int app_tool_group(int tool);
