@@ -1,0 +1,597 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "icons.h"
+#include "scene.h"
+
+void scene_init(struct scene *sc) { memset(sc, 0, sizeof(*sc)); }
+
+void scene_free(struct scene *sc) {
+	free(sc->cell);
+	sc->cell = NULL;
+	sc->cap_cell = 0;
+}
+
+static struct sc_color sc_tone(int tone) { return (struct sc_color){tone, 0}; }
+
+static struct sc_color sc_argb(uint32_t argb) {
+	return (struct sc_color){TONE_ARGB, argb};
+}
+
+static struct rect sc_px(const struct scene *sc, struct rect r) {
+	return (struct rect){r.x * sc->cw, r.y * sc->ch, r.w * sc->cw,
+	                     r.h * sc->ch};
+}
+
+static struct rect sc_clip(struct rect r, struct rect b) {
+	int x0 = r.x > b.x ? r.x : b.x, y0 = r.y > b.y ? r.y : b.y;
+	int x1 = r.x + r.w < b.x + b.w ? r.x + r.w : b.x + b.w;
+	int y1 = r.y + r.h < b.y + b.h ? r.y + r.h : b.y + b.h;
+
+	if (x1 <= x0 || y1 <= y0)
+		return (struct rect){0, 0, 0, 0};
+	return (struct rect){x0, y0, x1 - x0, y1 - y0};
+}
+
+static struct rect sc_inset(struct rect r, int n) {
+	if (r.w <= 2 * n || r.h <= 2 * n)
+		return r;
+	return (struct rect){r.x + n, r.y + n, r.w - 2 * n, r.h - 2 * n};
+}
+
+static struct sc_shape *sc_add(struct scene *sc, int kind, struct rect r) {
+	static struct sc_shape spare;
+	struct sc_shape *s;
+
+	if (sc->ns == SCENE_SHAPES || !sc->nl || r.w < 1 || r.h < 1) {
+		sc->dropped += r.w > 0 && r.h > 0;
+		return &spare;
+	}
+	s = &sc->s[sc->ns++];
+	memset(s, 0, sizeof(*s));
+	s->kind = kind;
+	s->r = r;
+	sc->l[sc->nl - 1].n++;
+	return s;
+}
+
+static void sc_fill(struct scene *sc, struct rect r, struct sc_color c) {
+	sc_add(sc, SC_RECT, r)->fill = c;
+}
+
+static void sc_box(struct scene *sc, struct rect r, struct sc_color fill,
+                   struct sc_color line, int px) {
+	struct sc_shape *s = sc_add(sc, SC_RECT, r);
+
+	s->fill = fill;
+	s->line = line;
+	s->line_px = px;
+}
+
+static void sc_outline(struct scene *sc, struct rect r, struct rect clip,
+                       struct sc_color c) {
+	struct rect side[4] = {
+	    {r.x, r.y, r.w, 1},
+	    {r.x, r.y + r.h - 1, r.w, 1},
+	    {r.x, r.y, 1, r.h},
+	    {r.x + r.w - 1, r.y, 1, r.h},
+	};
+
+	for (int i = 0; i < 4; i++)
+		sc_fill(sc, sc_clip(side[i], clip), c);
+}
+
+static void sc_layer(struct scene *sc) {
+	if (sc->nl == SCENE_LAYERS)
+		return;
+	sc->l[sc->nl].first = sc->ns;
+	sc->l[sc->nl].n = 0;
+	sc->nl++;
+}
+
+static void sc_put(struct scene *sc, int x, int y, uint32_t cp, int attr) {
+	if (x < 0 || y < 0 || x >= sc->cols || y >= sc->rows)
+		return;
+	sc->cell[(size_t)y * (size_t)sc->cols + (size_t)x] =
+	    (struct sc_cell){cp, (uint8_t)attr};
+}
+
+static const char *sc_next(const char *s, uint32_t *cp) {
+	const unsigned char *p = (const unsigned char *)s;
+	int n = *p < 0x80 ? 0 : *p >> 5 == 6 ? 1 : *p >> 4 == 14 ? 2 : 3;
+	uint32_t c = n == 0 ? *p : n == 1 ? *p & 0x1f : n == 2 ? *p & 0x0f : *p & 7;
+
+	if (*p >= 0x80 && *p < 0xc0) {
+		*cp = 0xfffd;
+		return s + 1;
+	}
+	for (int i = 1; i <= n; i++) {
+		if ((p[i] & 0xc0) != 0x80) {
+			*cp = 0xfffd;
+			return s + i;
+		}
+		c = c << 6 | (p[i] & 0x3f);
+	}
+	*cp = c < 0x20 ? 0xfffd : c;
+	return s + n + 1;
+}
+
+static int sc_len(const char *s) {
+	int n = 0;
+	uint32_t cp;
+
+	while (s && *s) {
+		s = sc_next(s, &cp);
+		n++;
+	}
+	return n;
+}
+
+static int sc_text(struct scene *sc, int x, int y, int w, const char *s,
+                   int attr) {
+	int n = 0;
+	uint32_t cp;
+
+	while (s && *s && n < w) {
+		s = sc_next(s, &cp);
+		sc_put(sc, x + n++, y, cp, attr);
+	}
+	return n;
+}
+
+static void sc_tail(struct scene *sc, int x, int y, int w, const char *s,
+                    int attr) {
+	int skip = sc_len(s) - w;
+	uint32_t cp;
+
+	while (skip-- > 0)
+		s = sc_next(s, &cp);
+	sc_text(sc, x, y, w, s, attr);
+}
+
+static void sc_right(struct scene *sc, struct rect r, const char *s, int attr) {
+	int n = sc_len(s);
+
+	sc_text(sc, r.x + r.w - 1 - n, r.y, n, s, attr);
+}
+
+static void sc_center(struct scene *sc, struct rect r, const char *s,
+                      int attr) {
+	int n = sc_len(s);
+
+	if (n > r.w)
+		n = r.w;
+	sc_text(sc, r.x + (r.w - n) / 2, r.y + (r.h - 1) / 2, n, s, attr);
+}
+
+static void sc_blank(struct scene *sc, struct rect r) {
+	for (int y = r.y; y < r.y + r.h; y++)
+		for (int x = r.x; x < r.x + r.w; x++)
+			sc_put(sc, x, y, ' ', 0);
+}
+
+static const char *sc_tx(const struct app *a, int text) {
+	return text >= 0 ? text_get(&a->text, text) : "";
+}
+
+static const char *sc_name(const struct app *a, const struct item *it) {
+	return it->str ? it->str : sc_tx(a, it->text);
+}
+
+static int sc_attr(const struct item *it) {
+	return it->flags & IT_OFF ? SC_DIM : 0;
+}
+
+static void sc_on(struct scene *sc, const struct item *it) {
+	if (it->flags & IT_ON)
+		sc_fill(sc, sc_px(sc, it->r), sc_tone(TONE_FOCUS));
+}
+
+static void sc_area(struct scene *sc, const struct item *it) {
+	struct rect r = sc_px(sc, it->r);
+
+	sc_blank(sc, it->r);
+	switch (it->a) {
+	case AREA_PANEL:
+		sc_box(sc, r, sc_tone(TONE_SURFACE), sc_tone(TONE_BORDER), 1);
+		break;
+	case AREA_POPUP:
+	case AREA_DIALOG:
+		sc_box(sc, r, sc_tone(TONE_SURFACE), sc_tone(TONE_FOCUS), 1);
+		break;
+	case AREA_BANNER:
+		sc_fill(sc, r, sc_tone(TONE_ACCENT));
+		break;
+	default:
+		sc_fill(sc, r, sc_tone(TONE_SURFACE));
+		break;
+	}
+}
+
+static void sc_button(struct scene *sc, const struct app *a,
+                      const struct item *it, uint32_t icon) {
+	int x = it->r.x + 1, attr = sc_attr(it);
+
+	sc_on(sc, it);
+	if (it->flags & IT_ICON) {
+		sc_put(sc, it->flags & IT_NAME ? x : it->r.x + (it->r.w - 1) / 2,
+		       it->r.y, icon, attr);
+		x += 2;
+	}
+	if (it->flags & IT_NAME)
+		sc_text(sc, x, it->r.y, it->r.x + it->r.w - x, sc_tx(a, it->text),
+		        attr);
+}
+
+static void sc_swatch(struct scene *sc, const struct app *a,
+                      const struct item *it) {
+	struct rect r = sc_inset(sc_px(sc, it->r), 1);
+	int cur = it->b < 0 && it->a == a->ed.color[0],
+	    alt = it->b < 0 && it->a == a->ed.color[1];
+	struct sc_color line = sc_tone(TONE_BORDER);
+
+	if (it->flags & IT_ON)
+		line = sc_tone(TONE_ACCENT);
+	if (cur || alt)
+		line = sc_tone(cur ? TONE_TEXT : TONE_DIM);
+	sc_box(sc, r, sc_argb(it->argb), line,
+	       cur || alt || (it->flags & IT_ON) ? 2 : (it->argb >> 24) < 255);
+}
+
+static void sc_slider(struct scene *sc, const struct app *a,
+                      const struct item *it) {
+	struct rect r = sc_px(sc, it->r);
+	int lo, hi, t = sc->ch / 6 < 2 ? 2 : sc->ch / 6;
+	int w = r.w - sc->cw, filled;
+
+	app_prop_range(a, it->a, &lo, &hi);
+	filled = hi > lo ? (int)((long)w * (it->b - lo) / (hi - lo)) : 0;
+	sc_fill(sc, (struct rect){r.x, r.y + (r.h - t) / 2, w, t},
+	        sc_tone(TONE_BORDER));
+	sc_fill(sc, (struct rect){r.x, r.y + (r.h - t) / 2, filled, t},
+	        sc_tone(TONE_ACCENT));
+	sc_right(sc, it->r, it->str, 0);
+}
+
+static void sc_frame(struct scene *sc, const struct app *a,
+                     const struct item *it) {
+	char buf[64];
+	const char *args[1];
+	char num[16];
+
+	if (it->flags & IT_ON)
+		sc_fill(sc, sc_inset(sc_px(sc, it->r), 1), sc_tone(TONE_FOCUS));
+	else
+		sc_box(sc, sc_inset(sc_px(sc, it->r), 1), sc_tone(TONE_NONE),
+		       sc_tone(TONE_BORDER), 1);
+	sc_text(sc, it->r.x + 1, it->r.y, it->r.w - 2, it->str, 0);
+	if (it->r.h < 2)
+		return;
+	snprintf(num, sizeof(num), "%d", it->b);
+	args[0] = num;
+	text_fill(buf, sizeof(buf), sc_tx(a, it->text), args, 1);
+	sc_text(sc, it->r.x + 1, it->r.y + 1, it->r.w - 2, buf, SC_DIM);
+}
+
+static void sc_anim(struct scene *sc, const struct app *a,
+                    const struct item *it) {
+	char buf[64], num[16];
+	const char *args[1];
+	int x = it->r.x + 1, end = it->r.x + it->r.w - 1;
+
+	sc_on(sc, it);
+	if (!it->str) {
+		sc_text(sc, x, it->r.y, end - x, sc_tx(a, it->text), 0);
+		return;
+	}
+	if (it->flags & IT_ICON) {
+		sc_put(sc, x, it->r.y, ICON_LOOP, 0);
+		x += 2;
+	}
+	snprintf(num, sizeof(num), "%d", it->b);
+	args[0] = num;
+	text_fill(buf, sizeof(buf), sc_tx(a, it->text), args, 1);
+	end -= sc_len(buf) + 1;
+	sc_text(sc, x, it->r.y, end - x, it->str, 0);
+	sc_right(sc, it->r, buf, SC_DIM);
+}
+
+static void sc_field(struct scene *sc, const struct item *it) {
+	struct rect r = sc_px(sc, it->r);
+	int on = it->flags & IT_ON, w = it->r.w - 2, n = sc_len(it->str);
+
+	sc_box(sc, r, sc_tone(TONE_BACKGROUND),
+	       sc_tone(on ? TONE_FOCUS : TONE_BORDER), 1);
+	sc_tail(sc, it->r.x + 1, it->r.y, w, it->str, 0);
+	if (on)
+		sc_fill(sc,
+		        (struct rect){r.x + (1 + (n < w ? n : w)) * sc->cw,
+		                      r.y + sc->ch / 8, 2, sc->ch - sc->ch / 4},
+		        sc_tone(TONE_TEXT));
+}
+
+static void sc_lines(struct scene *sc, struct rect vis, int ox, int oy,
+                     int step, int w, int h, struct sc_color c) {
+	int x0, x1, y0, y1;
+
+	if (step < 4 || !vis.w)
+		return;
+	x0 = (vis.x - ox + step - 1) / step;
+	x1 = (vis.x + vis.w - 1 - ox) / step;
+	y0 = (vis.y - oy + step - 1) / step;
+	y1 = (vis.y + vis.h - 1 - oy) / step;
+	x0 = x0 < 1 ? 1 : x0;
+	y0 = y0 < 1 ? 1 : y0;
+	x1 = x1 > w - 1 ? w - 1 : x1;
+	y1 = y1 > h - 1 ? h - 1 : y1;
+	if ((x1 - x0 + 1) + (y1 - y0 + 1) > SCENE_LINES)
+		return;
+	for (int x = x0; x <= x1; x++)
+		sc_fill(sc, (struct rect){ox + x * step, vis.y, 1, vis.h}, c);
+	for (int y = y0; y <= y1; y++)
+		sc_fill(sc, (struct rect){vis.x, oy + y * step, vis.w, 1}, c);
+}
+
+static void sc_checker(struct scene *sc, struct rect r) {
+	struct sc_shape *s = sc_add(sc, SC_DRAW, r);
+
+	s->image = SCENE_CHECKER;
+	s->scale = SCENE_CHECKER_PX;
+	s->ix = r.x;
+	s->iy = r.y;
+}
+
+static void sc_canvas(struct scene *sc, const struct app *a,
+                      const struct item *it) {
+	const struct doc *d = a->doc;
+	const struct ed *e = &a->ed;
+	struct rect box = sc_px(sc, it->r);
+	int z = a->zoom, ox = box.x + a->ox, oy = box.y + a->oy;
+	struct rect vis = sc_clip((struct rect){ox, oy, d->w * z, d->h * z}, box);
+	struct sc_shape *s;
+
+	sc_blank(sc, it->r);
+	sc_checker(sc, vis);
+	s = sc_add(sc, SC_DRAW, box);
+	s->image = SCENE_CANVAS;
+	s->scale = z;
+	s->ix = ox;
+	s->iy = oy;
+	if (a->grid)
+		sc_lines(sc, vis, ox, oy, z, d->w, d->h, sc_tone(TONE_BORDER));
+	if (e->tilemode)
+		sc_lines(sc, vis, ox, oy, 8 * z, (d->w + 7) / 8, (d->h + 7) / 8,
+		         sc_tone(TONE_ACCENT));
+	if (e->sym & SYM_X)
+		sc_fill(sc,
+		        sc_clip((struct rect){ox + e->sym_x2 * z / 2, oy, 1, d->h * z},
+		                box),
+		        sc_tone(TONE_ACCENT));
+	if (e->sym & SYM_Y)
+		sc_fill(sc,
+		        sc_clip((struct rect){ox, oy + e->sym_y2 * z / 2, d->w * z, 1},
+		                box),
+		        sc_tone(TONE_ACCENT));
+	if (d->sel.on)
+		sc_outline(sc,
+		           (struct rect){ox + d->sel.r.x * z, oy + d->sel.r.y * z,
+		                         d->sel.r.w * z, d->sel.r.h * z},
+		           box, sc_tone(TONE_ACCENT));
+	if (a->visual) {
+		struct rect v = app_visual(a);
+
+		sc_outline(sc,
+		           (struct rect){ox + v.x * z, oy + v.y * z, v.w * z, v.h * z},
+		           box, sc_tone(TONE_FOCUS));
+	}
+	if (a->cursor)
+		sc_outline(
+		    sc,
+		    (struct rect){ox + a->cx * z - 1, oy + a->cy * z - 1, z + 2, z + 2},
+		    box, sc_tone(a->pen ? TONE_ACCENT : TONE_FOCUS));
+}
+
+static void sc_preview(struct scene *sc, const struct app *a,
+                       const struct item *it) {
+	struct sc_shape *s;
+
+	sc_blank(sc, it->r);
+	sc_checker(sc, sc_px(sc, it->r));
+	s = sc_add(sc, SC_DRAW, sc_px(sc, it->r));
+	s->image = SCENE_CANVAS;
+	if (a->playing) {
+		s->image = SCENE_PREVIEW;
+		sc->preview_frame = it->a;
+	}
+}
+
+static void sc_item(struct scene *sc, const struct app *a,
+                    const struct item *it) {
+	struct rect r = it->r;
+	int attr = sc_attr(it);
+
+	switch (it->kind) {
+	case IT_AREA:
+		sc_area(sc, it);
+		break;
+	case IT_LABEL:
+		sc_text(sc, r.x, r.y, r.w, sc_name(a, it),
+		        it->flags & IT_ON ? SC_BOLD : 0);
+		break;
+	case IT_MENU:
+	case IT_TAB:
+	case IT_PAGE:
+	case IT_LAYER:
+	case IT_RAMP:
+	case IT_WSROW:
+		sc_on(sc, it);
+		sc_text(sc, r.x + 1, r.y, r.w - 2, sc_name(a, it), attr);
+		break;
+	case IT_ENTRY:
+	case IT_WS:
+		if (it->flags & IT_ON)
+			sc_put(sc, r.x + 1, r.y, ICON_CHECK, attr);
+		if (it->kind == IT_WS) {
+			sc_text(sc, r.x + 3, r.y, r.w - 4, it->str, attr);
+			break;
+		}
+		sc_text(sc, r.x + 3, r.y, r.w - 4 - sc_len(it->str), sc_tx(a, it->text),
+		        attr);
+		sc_right(sc, r, it->str, SC_DIM);
+		break;
+	case IT_SEP:
+		if (r.w > 1)
+			sc_fill(sc,
+			        (struct rect){r.x * sc->cw + sc->cw / 2,
+			                      r.y * sc->ch + sc->ch / 2,
+			                      r.w * sc->cw - sc->cw, 1},
+			        sc_tone(TONE_BORDER));
+		else
+			sc_fill(sc,
+			        (struct rect){r.x * sc->cw + sc->cw / 2,
+			                      r.y * sc->ch + sc->ch / 6, 1,
+			                      sc->ch - sc->ch / 3},
+			        sc_tone(TONE_BORDER));
+		break;
+	case IT_BUTTON:
+		sc_button(sc, a, it, icon_act(it->act));
+		break;
+	case IT_TOOL:
+		sc_on(sc, it);
+		sc_put(sc, r.x + (r.w - 1) / 2, r.y, icon_group(it->a), 0);
+		break;
+	case IT_VARIANT:
+		sc_button(sc, a, it, icon_act(it->act));
+		break;
+	case IT_SLIDER:
+		sc_slider(sc, a, it);
+		break;
+	case IT_CHOICE:
+		sc_on(sc, it);
+		sc_center(sc, r, sc_name(a, it), attr);
+		break;
+	case IT_CHECK:
+		sc_put(sc, r.x, r.y, it->flags & IT_ON ? ICON_BOX_ON : ICON_BOX_OFF,
+		       attr);
+		sc_text(sc, r.x + 2, r.y, r.w - 2, sc_tx(a, it->text), attr);
+		break;
+	case IT_SWATCH:
+		sc_swatch(sc, a, it);
+		break;
+	case IT_THEME:
+		sc_box(sc, sc_inset(sc_px(sc, r), 1), sc_argb(it->argb),
+		       sc_tone(TONE_BORDER), 1);
+		break;
+	case IT_EYE:
+		sc_put(sc, r.x, r.y, it->flags & IT_ON ? ICON_EYE : ICON_EYE_OFF,
+		       it->flags & IT_ON ? 0 : SC_DIM);
+		break;
+	case IT_LOCK:
+		sc_put(sc, r.x, r.y, it->flags & IT_ON ? ICON_LOCK : ICON_LOCK_OPEN,
+		       it->flags & IT_ON ? 0 : SC_DIM);
+		break;
+	case IT_ANIM:
+		sc_anim(sc, a, it);
+		break;
+	case IT_FRAME:
+		sc_frame(sc, a, it);
+		break;
+	case IT_CANVAS:
+		sc_canvas(sc, a, it);
+		break;
+	case IT_PREVIEW:
+		sc_preview(sc, a, it);
+		break;
+	case IT_EDGE:
+		sc_fill(sc, sc_inset(sc_px(sc, r), r.w == 1 ? sc->cw / 3 : 0),
+		        sc_tone(TONE_ACCENT));
+		break;
+	case IT_FIELD:
+		sc_field(sc, it);
+		break;
+	case IT_KEYROW:
+		sc_on(sc, it);
+		sc_text(sc, r.x + 1, r.y, it->b - 2, sc_tx(a, it->text), 0);
+		sc_text(sc, r.x + it->b, r.y, r.w - it->b, it->str,
+		        it->flags & IT_ON ? SC_BOLD : SC_DIM);
+		break;
+	case IT_CMD:
+		sc_box(sc, sc_inset(sc_px(sc, r), 1), sc_tone(TONE_BACKGROUND),
+		       sc_tone(TONE_BORDER), 1);
+		sc_center(sc, r, sc_tx(a, it->text), 0);
+		break;
+	case IT_DROP:
+		sc_box(sc, sc_px(sc, r), sc_tone(TONE_NONE), sc_tone(TONE_ACCENT), 2);
+		break;
+	}
+}
+
+static int sc_starts(const struct item *it, int *edit) {
+	if (it->kind == IT_AREA || it->kind == IT_CANVAS)
+		return 1;
+	if ((it->kind == IT_EDGE || it->kind == IT_DROP) && !*edit) {
+		*edit = 1;
+		return 1;
+	}
+	return 0;
+}
+
+int scene_build(struct scene *sc, struct app *a) {
+	size_t n;
+	int edit = 0;
+
+	ui_build(a);
+	sc->cols = a->cols;
+	sc->rows = a->rows;
+	sc->cw = a->cw;
+	sc->ch = a->ch;
+	sc->ns = sc->nl = sc->dropped = 0;
+	sc->canvas_frame = a->doc ? a->ed.frame : -1;
+	sc->preview_frame = -1;
+	sc->checker_w =
+	    (sc->cols * sc->cw + SCENE_CHECKER_PX - 1) / SCENE_CHECKER_PX;
+	sc->checker_h =
+	    (sc->rows * sc->ch + SCENE_CHECKER_PX - 1) / SCENE_CHECKER_PX;
+	sc->checker[0] = theme_get(a->theme, "background", 0xff0f1417u);
+	sc->checker[1] = theme_get(a->theme, "border", 0xff3e494fu);
+	n = (size_t)(sc->cols > 0 ? sc->cols : 0) *
+	    (size_t)(sc->rows > 0 ? sc->rows : 0);
+	if (n > sc->cap_cell) {
+		struct sc_cell *c = realloc(sc->cell, n * sizeof(*c));
+
+		if (!c)
+			return -1;
+		sc->cell = c;
+		sc->cap_cell = n;
+	}
+	for (size_t i = 0; i < n; i++)
+		sc->cell[i] = (struct sc_cell){' ', 0};
+	for (int i = 0; i < a->nit; i++) {
+		if (sc_starts(&a->it[i], &edit))
+			sc_layer(sc);
+		sc_item(sc, a, &a->it[i]);
+	}
+	for (int l = 0; l < sc->nl; l++) {
+		struct sc_layer *ly = &sc->l[l];
+		struct rect b = {0, 0, 0, 0};
+
+		for (int i = ly->first; i < ly->first + ly->n; i++) {
+			struct rect r = sc->s[i].r;
+
+			if (!b.w) {
+				b = r;
+				continue;
+			}
+			int x1 = b.x + b.w > r.x + r.w ? b.x + b.w : r.x + r.w;
+			int y1 = b.y + b.h > r.y + r.h ? b.y + b.h : r.y + r.h;
+
+			b.x = b.x < r.x ? b.x : r.x;
+			b.y = b.y < r.y ? b.y : r.y;
+			b.w = x1 - b.x;
+			b.h = y1 - b.y;
+		}
+		ly->box = b;
+	}
+	return 0;
+}
