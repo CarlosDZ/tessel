@@ -57,6 +57,10 @@ static inline void play(struct ed *e, const char *events) {
 			ev.button = 1;
 			p++;
 		}
+		if (*p == 'e') {
+			ev.eraser = 1;
+			p++;
+		}
 		if (*p == '!') {
 			ev.mods = MOD_SHIFT;
 			p++;

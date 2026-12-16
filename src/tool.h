@@ -41,6 +41,7 @@ struct ev {
 	unsigned axes;
 	int pressure;
 	int tilt_x, tilt_y;
+	int eraser;
 };
 
 struct journal {
@@ -78,6 +79,8 @@ struct ed {
 	int pattern, density;
 	int ramp;
 	int pen_size, pen_density, pen_tilt;
+	enum tool held;
+	int erasing;
 
 	int down, button, x0, y0, lx, ly;
 	int moving, sx, sy;

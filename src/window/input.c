@@ -81,6 +81,17 @@ int input_button(Uint8 b) {
 	}
 }
 
+int input_pen(SDL_PenInputFlags state, int *eraser) {
+	*eraser = (state & SDL_PEN_INPUT_ERASER_TIP) != 0;
+	if (*eraser)
+		return state & (SDL_PEN_INPUT_DOWN | SDL_PEN_INPUT_BUTTON_2) ? 0 : -1;
+	if (state & SDL_PEN_INPUT_BUTTON_1)
+		return 1;
+	if (state & SDL_PEN_INPUT_BUTTON_2)
+		return 2;
+	return state & SDL_PEN_INPUT_DOWN ? 0 : -1;
+}
+
 size_t input_text(const char *utf8, uint32_t *cp, size_t max) {
 	size_t n = 0, len = SDL_strlen(utf8);
 

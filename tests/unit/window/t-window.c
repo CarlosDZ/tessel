@@ -258,6 +258,60 @@ static void test_resize(void) {
 	CHECK(same_as("window-small"), "and looks as it did");
 }
 
+static void push_pen(Uint32 type, SDL_PenInputFlags state, float x, float y) {
+	SDL_Event e;
+
+	SDL_zero(e);
+	e.type = type;
+	e.pmotion.windowID = SDL_GetWindowID(run_win);
+	e.pmotion.which = 1;
+	e.pmotion.pen_state = state | SDL_PEN_INPUT_IN_PROXIMITY;
+	e.pmotion.x = x;
+	e.pmotion.y = y;
+	if (type == SDL_EVENT_PEN_DOWN || type == SDL_EVENT_PEN_UP) {
+		e.ptouch.eraser = (state & SDL_PEN_INPUT_ERASER_TIP) != 0;
+		e.ptouch.down = type == SDL_EVENT_PEN_DOWN;
+	} else if (type == SDL_EVENT_PEN_BUTTON_DOWN ||
+	           type == SDL_EVENT_PEN_BUTTON_UP) {
+		e.pbutton.button = 1;
+		e.pbutton.down = type == SDL_EVENT_PEN_BUTTON_DOWN;
+	}
+	SDL_PushEvent(&e);
+}
+
+static int pixel_at(float x, float y) {
+	struct app *a = &run_app;
+	int dx, dy;
+
+	if (!app_doc_at(a, (int)x, (int)y, &dx, &dy))
+		return -1;
+	return doc_pixel(a->doc, a->ed.frame, dx, dy);
+}
+
+static void test_pen(void) {
+	const SDL_PenInputFlags rubber = SDL_PEN_INPUT_ERASER_TIP;
+	enum tool tool = run_app.ed.tool;
+	float x = 0, y = 0;
+
+	canvas_at(&x, &y);
+	CHECK(pixel_at(x, y) > 0, "the stroke is under the pen");
+	push_pen(SDL_EVENT_PEN_MOTION, rubber, x - 30, y);
+	push_pen(SDL_EVENT_PEN_DOWN, rubber | SDL_PEN_INPUT_DOWN, x - 30, y);
+	push_pen(SDL_EVENT_PEN_MOTION, rubber | SDL_PEN_INPUT_DOWN, x + 30, y);
+	push_pen(SDL_EVENT_PEN_UP, rubber, x + 30, y);
+	CHECK(settle() == 0 && pixel_at(x, y) == 0 && run_app.ed.tool == tool,
+	      "the eraser end of the pen erases, and the tool stays");
+	push_pen(SDL_EVENT_PEN_MOTION, 0, x, y + 40);
+	push_pen(SDL_EVENT_PEN_BUTTON_DOWN, SDL_PEN_INPUT_BUTTON_1, x, y + 40);
+	push_pen(SDL_EVENT_PEN_BUTTON_UP, 0, x, y + 40);
+	CHECK(settle() == 0 && pixel_at(x, y + 40) == run_app.ed.color[1],
+	      "the first button of the pen paints the second color");
+	push_pen(SDL_EVENT_PEN_DOWN, SDL_PEN_INPUT_DOWN, x, y - 40);
+	push_pen(SDL_EVENT_PEN_UP, 0, x, y - 40);
+	CHECK(settle() == 0 && pixel_at(x, y - 40) == run_app.ed.color[0],
+	      "its tip paints the first");
+}
+
 static void test_settings(void) {
 	char path[1200];
 	SDL_PathInfo info;
@@ -315,6 +369,7 @@ int main(int argc, char **argv) {
 	test_save_open();
 	test_resize();
 	test_idle();
+	test_pen();
 	test_settings();
 	run_end();
 	return test_summary();

@@ -93,6 +93,7 @@ struct pev {
 	int wheel;
 	unsigned axes;
 	int pressure, tilt_x, tilt_y;
+	int eraser;
 };
 
 enum item_kind {

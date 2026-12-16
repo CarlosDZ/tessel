@@ -1178,6 +1178,7 @@ static struct ev ui_ev(const struct app *a, const struct pev *p, int kind) {
 	ev.pressure = p->pressure;
 	ev.tilt_x = p->tilt_x;
 	ev.tilt_y = p->tilt_y;
+	ev.eraser = p->eraser;
 	return ev;
 }
 

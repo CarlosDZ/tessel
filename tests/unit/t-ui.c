@@ -277,7 +277,8 @@ static void test_canvas(void) {
 	CHECK(a.ox == ox + 40 && !a.fit, "the middle button pans");
 	z = a.zoom;
 	{
-		struct pev ev = {PEV_WHEEL, doc_px(8), doc_py(8), 0, 0, 1, 0, 0, 0, 0};
+		struct pev ev = {PEV_WHEEL, doc_px(8), doc_py(8), 0, 0, 1,
+		                 0,         0,         0,         0, 0};
 		int x, y;
 
 		app_pointer(&a, &ev);

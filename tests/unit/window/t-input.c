@@ -56,6 +56,30 @@ static void test_buttons(void) {
 	CHECK(input_button(SDL_BUTTON_X1) == -1, "the side buttons do nothing");
 }
 
+static int pen_is(SDL_PenInputFlags state, int button, int eraser) {
+	int e = -1;
+
+	return input_pen(state | SDL_PEN_INPUT_IN_PROXIMITY, &e) == button &&
+	       e == eraser;
+}
+
+static void test_pen(void) {
+	CHECK(pen_is(0, -1, 0), "a pen in the air holds nothing");
+	CHECK(pen_is(SDL_PEN_INPUT_DOWN, 0, 0), "its tip is the first color");
+	CHECK(pen_is(SDL_PEN_INPUT_BUTTON_1, 1, 0) &&
+	          pen_is(SDL_PEN_INPUT_BUTTON_1 | SDL_PEN_INPUT_DOWN, 1, 0),
+	      "its first button is the second color, touching or not");
+	CHECK(pen_is(SDL_PEN_INPUT_BUTTON_2, 2, 0), "its second button pans");
+	CHECK(pen_is(SDL_PEN_INPUT_ERASER_TIP, -1, 1),
+	      "the eraser end in the air holds nothing");
+	CHECK(pen_is(SDL_PEN_INPUT_ERASER_TIP | SDL_PEN_INPUT_DOWN, 0, 1),
+	      "and touching, erases");
+	CHECK(pen_is(SDL_PEN_INPUT_ERASER_TIP | SDL_PEN_INPUT_BUTTON_2, 0, 1),
+	      "as when windows gives the eraser as the second button");
+	CHECK(pen_is(SDL_PEN_INPUT_ERASER_TIP | SDL_PEN_INPUT_BUTTON_1, -1, 1),
+	      "the eraser end has no buttons");
+}
+
 static void test_text(void) {
 	uint32_t cp[4];
 
@@ -71,6 +95,7 @@ int main(void) {
 	test_keys();
 	test_mods();
 	test_buttons();
+	test_pen();
 	test_text();
 	return test_summary();
 }

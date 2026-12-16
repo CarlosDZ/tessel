@@ -443,6 +443,39 @@ static void test_locked(void) {
 	doc_free(d);
 }
 
+static void test_eraser_end(void) {
+	static const char *const rows[H] = {"2222............", "2222............",
+	                                    0};
+	static const char *const erased[H] = {"2222............",
+	                                      ".1..............", 0};
+	static const char *const picked[H] = {"22.2............",
+	                                      "2222............", 0};
+	struct doc *d = setup(rows);
+	struct ed e;
+
+	ed_init(&e, d);
+	e.tool = TOOL_LINE;
+	play(&e, "de0,1 me3,1 ue3,1");
+	CHECK(e.tool == TOOL_LINE && !e.erasing,
+	      "the eraser end leaves the tool as it was");
+	play(&e, "d1,1 u1,1");
+	CHECK(matches(d, erased, 1),
+	      "it erases by hand whatever the tool, and the tool paints again");
+	CHECK(ed_undo(&e) == 1 && ed_undo(&e) == 1 && matches(d, rows, 1),
+	      "an erasing stroke is one step");
+	doc_layer_flags(d, 0, DOC_LOCKED);
+	play(&e, "de0,0 ue0,0");
+	CHECK(e.tool == TOOL_LINE && !e.erasing && matches(d, rows, 1),
+	      "on a locked layer it does nothing and gives the tool back");
+	doc_layer_flags(d, 0, 0);
+	e.tool = TOOL_PICK;
+	play(&e, "dre2,0 ure2,0");
+	CHECK(e.tool == TOOL_PICK && matches(d, picked, 1),
+	      "with the picker chosen it erases too");
+	ed_free(&e);
+	doc_free(d);
+}
+
 static void test_selection(void) {
 	static const char *const rows[H] = {"1234............", "5...............",
 	                                    0};
@@ -947,6 +980,7 @@ int main(void) {
 	test_undo();
 	test_pick();
 	test_locked();
+	test_eraser_end();
 	test_selection();
 	test_wand();
 	test_clipboard();

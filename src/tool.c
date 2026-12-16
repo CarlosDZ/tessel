@@ -398,24 +398,39 @@ static int tool_up(struct ed *e, const struct ev *ev) {
 	return doc_flush(d);
 }
 
-int ed_event(struct ed *e, const struct ev *in) {
-	struct ev ev = *in;
-
-	ev.x = tool_clamp(ev.x);
-	ev.y = tool_clamp(ev.y);
-	switch (ev.kind) {
+static int tool_event(struct ed *e, const struct ev *ev) {
+	switch (ev->kind) {
 	case EV_DOWN:
-		return e->down ? 0 : tool_down(e, &ev);
+		return e->down ? 0 : tool_down(e, ev);
 	case EV_MOVE:
-		return e->down ? tool_move(e, &ev) : 0;
+		return e->down ? tool_move(e, ev) : 0;
 	case EV_UP:
-		return e->down && ev.button == e->button ? tool_up(e, &ev) : 0;
+		return e->down && ev->button == e->button ? tool_up(e, ev) : 0;
 	case EV_CANCEL:
 		if (e->down)
 			tool_fail(e, 0);
 		return 0;
 	}
 	return -2;
+}
+
+int ed_event(struct ed *e, const struct ev *in) {
+	struct ev ev = *in;
+	int rc;
+
+	ev.x = tool_clamp(ev.x);
+	ev.y = tool_clamp(ev.y);
+	if (ev.kind == EV_DOWN && ev.eraser && !e->down && !e->erasing) {
+		e->held = e->tool;
+		e->tool = TOOL_ERASER;
+		e->erasing = 1;
+	}
+	rc = tool_event(e, &ev);
+	if (e->erasing && !e->down) {
+		e->tool = e->held;
+		e->erasing = 0;
+	}
+	return rc;
 }
 
 int ed_ready(struct ed *e) { return e->down ? -2 : ed_drop(e); }

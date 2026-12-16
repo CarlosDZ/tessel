@@ -36,10 +36,10 @@ static SDL_Renderer *run_ren;
 static struct tdraw_font *run_font, *run_bold;
 static struct theme *run_base;
 static struct {
-	float pressure, tilt_x, tilt_y;
+	float pressure, tilt_x, tilt_y, x, y;
 	unsigned axes;
-	int down;
-} run_pen;
+	int button, eraser;
+} run_pen = {.button = -1};
 static SDL_DialogFileFilter run_filter;
 static char run_where[APP_PATH];
 static char run_titled[APP_PATH + 1];
@@ -340,6 +340,7 @@ static void run_pointer(struct app *a, int kind, float x, float y, int button,
 		ev.pressure = (int)lroundf(run_pen.pressure * PRESSURE_MAX);
 		ev.tilt_x = (int)lroundf(run_pen.tilt_x);
 		ev.tilt_y = (int)lroundf(run_pen.tilt_y);
+		ev.eraser = run_pen.eraser;
 	}
 	app_pointer(a, &ev);
 }
@@ -398,6 +399,23 @@ static void run_pen_axis(const SDL_PenAxisEvent *e) {
 	}
 }
 
+static void run_pen_state(struct app *a, SDL_PenInputFlags state, float x,
+                          float y) {
+	int eraser, b = input_pen(state, &eraser);
+
+	run_pen.x = x;
+	run_pen.y = y;
+	if (b == run_pen.button && eraser == run_pen.eraser) {
+		run_pointer(a, PEV_MOVE, x, y, b, 1);
+		return;
+	}
+	if (run_pen.button >= 0)
+		run_pointer(a, PEV_UP, x, y, run_pen.button, 1);
+	run_pen.button = b;
+	run_pen.eraser = eraser;
+	run_pointer(a, b >= 0 ? PEV_DOWN : PEV_MOVE, x, y, b, 1);
+}
+
 static void run_event(struct app *a, const SDL_Event *e) {
 	switch (e->type) {
 	case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
@@ -453,13 +471,17 @@ static void run_event(struct app *a, const SDL_Event *e) {
 		break;
 	case SDL_EVENT_PEN_DOWN:
 	case SDL_EVENT_PEN_UP:
-		run_pen.down = e->ptouch.down;
-		run_pointer(a, e->ptouch.down ? PEV_DOWN : PEV_UP, e->ptouch.x,
-		            e->ptouch.y, 0, 1);
+		run_pen_state(a, e->ptouch.pen_state, e->ptouch.x, e->ptouch.y);
+		break;
+	case SDL_EVENT_PEN_BUTTON_DOWN:
+	case SDL_EVENT_PEN_BUTTON_UP:
+		run_pen_state(a, e->pbutton.pen_state, e->pbutton.x, e->pbutton.y);
 		break;
 	case SDL_EVENT_PEN_MOTION:
-		run_pointer(a, PEV_MOVE, e->pmotion.x, e->pmotion.y,
-		            run_pen.down ? 0 : -1, 1);
+		run_pen_state(a, e->pmotion.pen_state, e->pmotion.x, e->pmotion.y);
+		break;
+	case SDL_EVENT_PEN_PROXIMITY_OUT:
+		run_pen_state(a, 0, run_pen.x, run_pen.y);
 		break;
 	default:
 		if (e->type == run_pick_event)
