@@ -226,6 +226,7 @@ struct app {
 	uint64_t now, start;
 	int group_tool[TG_COUNT];
 	int scroll, seen;
+	int pscroll[PANEL_COUNT], pover[PANEL_COUNT];
 
 	struct keyseq seq;
 	int cx, cy, cursor, pen, visual, vx, vy;

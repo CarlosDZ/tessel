@@ -11,6 +11,7 @@ It also carries, each under its own license, in this folder:
   zlib                zlib license                  zlib.txt
   wuffs               MIT or Apache-2.0             wuffs.txt
   DejaVu fonts        Bitstream Vera license        DejaVu.txt
+  Terminus Font       SIL Open Font License 1.1     Terminus.txt
   Symbols Nerd Font   MIT, and the licenses of      SymbolsNerdFont.txt
                       the icon sets it gathers
 

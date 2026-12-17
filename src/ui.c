@@ -7,6 +7,7 @@
 #include "export.h"
 
 #define SEP LAYOUT_SEP
+#define UI_TALL 4096
 
 static const int ui_menu_texts[MENU_COUNT] = {
     TEXT_MENU_FILE,  TEXT_MENU_EDIT, TEXT_MENU_VIEW,
@@ -758,20 +759,40 @@ static void ui_panel(struct app *a, int panel, struct rect b) {
 	}
 }
 
+static void ui_scroll(struct app *a, int panel, struct rect b, int first) {
+	int bottom = b.y + b.h, k = first, *s = &a->pscroll[panel];
+
+	for (int i = first; i < a->nit; i++)
+		if (a->it[i].r.y + a->it[i].r.h > bottom)
+			bottom = a->it[i].r.y + a->it[i].r.h;
+	a->pover[panel] = bottom - (b.y + b.h);
+	*s = *s > a->pover[panel] ? a->pover[panel] : *s < 0 ? 0 : *s;
+	if (!a->pover[panel])
+		return;
+	for (int i = first; i < a->nit; i++) {
+		struct item it = a->it[i];
+
+		it.r.y -= *s;
+		if (it.r.y >= b.y && it.r.y + it.r.h <= b.y + b.h)
+			a->it[k++] = it;
+	}
+	a->nit = k;
+}
+
 static void ui_group(struct app *a, int g) {
 	const struct group *gr = &a->set.w[a->set.ws].lay.g[g];
-	struct rect r = a->place.group[g];
-	int x = r.x;
+	struct rect r = a->place.group[g], b = layout_body(&a->place, g), v = b;
+	int x = r.x + 1, first, p = gr->tabs[gr->active];
 
-	if (r.w < 1 || r.h < 1)
+	if (r.w < 3 || r.h < 1)
 		return;
 	ui_area(a, r, AREA_PANEL);
-	for (int t = 0; t < gr->ntabs && x < r.x + r.w; t++) {
+	for (int t = 0; t < gr->ntabs && x < r.x + r.w - 1; t++) {
 		int w = ui_cells(ui_tx(a, ui_panel_texts[gr->tabs[t]])) + 2;
 		struct item *it;
 
-		if (x + w > r.x + r.w)
-			w = r.x + r.w - x;
+		if (x + w > r.x + r.w - 1)
+			w = r.x + r.w - 1 - x;
 		it = ui_add(a, IT_TAB, (struct rect){x, r.y, w, 1});
 		it->a = g;
 		it->b = t;
@@ -779,7 +800,11 @@ static void ui_group(struct app *a, int g) {
 		it->flags = t == gr->active ? IT_ON : 0;
 		x += w;
 	}
-	ui_panel(a, gr->tabs[gr->active], layout_body(&a->place, g));
+	if (p <= PANEL_PALETTE)
+		v.h = UI_TALL;
+	first = a->nit;
+	ui_panel(a, p, v);
+	ui_scroll(a, p, b, first);
 }
 
 static void ui_edges(struct app *a) {
@@ -1522,6 +1547,8 @@ static int ui_up(struct app *a, const struct pev *ev, int cx, int cy) {
 
 static int ui_wheel(struct app *a, const struct item *it,
                     const struct pev *ev) {
+	const struct layout *l = &a->set.w[a->set.ws].lay;
+
 	if (a->dlg == DLG_SETTINGS || a->dlg == DLG_KEYS) {
 		a->dscroll -= ev->wheel;
 		a->dscroll = a->dscroll < 0            ? 0
@@ -1529,7 +1556,21 @@ static int ui_wheel(struct app *a, const struct item *it,
 		                                       : a->dscroll;
 		return 0;
 	}
-	if (!it || a->dlg != DLG_NONE)
+	if (a->dlg != DLG_NONE)
+		return 0;
+	for (int g = 0; g < l->ngroups; g++) {
+		int p = l->g[g].tabs[l->g[g].active];
+
+		if (a->pover[p] > 0 &&
+		    ui_in(layout_body(&a->place, g), ev->x / a->cw, ev->y / a->ch)) {
+			a->pscroll[p] -= ev->wheel;
+			a->pscroll[p] = a->pscroll[p] < 0             ? 0
+			                : a->pscroll[p] > a->pover[p] ? a->pover[p]
+			                                              : a->pscroll[p];
+			return 0;
+		}
+	}
+	if (!it)
 		return 0;
 	if (it->kind == IT_REF) {
 		for (int i = 0; i < (ev->wheel < 0 ? -ev->wheel : ev->wheel); i++)

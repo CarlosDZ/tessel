@@ -181,7 +181,7 @@ static int st_settings(void) {
 
 static int st_animate(void) {
 	return a.set.ws == 1 && a.req == REQ_SETTINGS &&
-	       a.place.dock[DOCK_RIGHT].w == 30;
+	       a.place.dock[DOCK_RIGHT].w == 32;
 }
 
 static int st_anim(void) {
@@ -684,6 +684,36 @@ static void test_small(void) {
 	CHECK(1, "and every cell of it can be clicked");
 }
 
+static void test_scroll(void) {
+	const struct item *it;
+	struct rect body;
+	int over, seen = 0;
+
+	fresh();
+	app_resize(&a, COLS, 26, CW, CH);
+	CHECK(!find(IT_SLIDER, ANY, PROP_ALPHA) && a.pover[PANEL_COLOR] > 0,
+	      "a short window leaves the alpha slider below the color panel");
+	over = a.pover[PANEL_COLOR];
+	body = layout_body(&a.place, 3);
+	for (int i = 0; i < over + 3; i++) {
+		struct pev ev;
+
+		memset(&ev, 0, sizeof(ev));
+		ev.kind = PEV_WHEEL;
+		ev.x = body.x * CW + CW / 2;
+		ev.y = body.y * CH + CH / 2;
+		ev.wheel = -1;
+		if ((it = find(IT_SLIDER, ANY, PROP_ALPHA)))
+			seen = ui_in(body, it->r.x, it->r.y);
+		app_pointer(&a, &ev);
+	}
+	CHECK(seen, "the wheel over it brings the slider into the panel");
+	CHECK(a.pscroll[PANEL_COLOR] == over, "and stops at the end");
+	app_resize(&a, COLS, ROWS, CW, CH);
+	CHECK(find(IT_SLIDER, ANY, PROP_ALPHA) && !a.pscroll[PANEL_COLOR],
+	      "with room again it is all shown from the top");
+}
+
 static int choose(int prop, int value) {
 	ui_build(&a);
 	for (int i = 0; i < a.nit; i++)
@@ -833,10 +863,9 @@ static void test_import(void) {
 			abort();
 		fresh();
 		CHECK(app_imports(toa, n) &&
-		          app_read(&a, toa, n, "art/cat.toa", err) == 0 &&
-		          !a.path[0] && !strcmp(app_shown(&a), "art/cat.toa") &&
-		          app_modified(&a) && a.doc->w == 8 &&
-		          !strcmp(a.doc->layers[0].name, "Layer 1"),
+		          app_read(&a, toa, n, "art/cat.toa", err) == 0 && !a.path[0] &&
+		          !strcmp(app_shown(&a), "art/cat.toa") && app_modified(&a) &&
+		          a.doc->w == 8 && !strcmp(a.doc->layers[0].name, "Layer 1"),
 		      "a toa opens as a drawing with no file yet");
 		app_project_name(a.from, name, sizeof(name));
 		CHECK(!strcmp(name, "art/cat.toap"), "saved next to it as a toap");
@@ -1079,6 +1108,7 @@ int main(void) {
 	test_bad_settings();
 	test_sweep();
 	test_small();
+	test_scroll();
 	test_no_dialog();
 	test_export();
 	test_import();

@@ -44,8 +44,8 @@ static void layout_bar(struct layout *l) {
 
 void layout_draw(struct layout *l) {
 	memset(l, 0, sizeof(*l));
-	l->left = 24;
-	l->right = 26;
+	l->left = 26;
+	l->right = 28;
 	l->bottom = 7;
 	layout_group(l, DOCK_LEFT, 3, PANEL_TOOLS, -1);
 	layout_group(l, DOCK_LEFT, 6, PANEL_VARIANTS, -1);
@@ -61,8 +61,8 @@ void layout_draw(struct layout *l) {
 
 void layout_animate(struct layout *l) {
 	memset(l, 0, sizeof(*l));
-	l->left = 24;
-	l->right = 30;
+	l->left = 26;
+	l->right = 32;
 	l->bottom = 12;
 	layout_group(l, DOCK_LEFT, 3, PANEL_TOOLS, -1);
 	layout_group(l, DOCK_LEFT, 6, PANEL_VARIANTS, -1);
@@ -200,9 +200,9 @@ void layout_place(const struct layout *l, int cols, int rows, struct place *p) {
 struct rect layout_body(const struct place *p, int g) {
 	struct rect r = p->group[g];
 
-	if (r.h < 1)
+	if (r.h < 1 || r.w < 3)
 		return (struct rect){r.x, r.y, 0, 0};
-	return (struct rect){r.x, r.y + 1, r.w, r.h - 1};
+	return (struct rect){r.x + 1, r.y + 1, r.w - 2, r.h - 1};
 }
 
 static int layout_in(struct rect r, int x, int y) {

@@ -70,9 +70,11 @@ end erases while it touches; its buttons act as the right and middle buttons of
 the mouse. Pressure and tilt can be turned off in the settings. On Windows the
 pen goes through Windows Ink, which some tablet drivers leave off.
 
-The window carries the Tundra dark theme and its fonts, DejaVu Sans Mono and
-Symbols Nerd Font Mono. A `theme` file next to the settings lies over that
-theme.
+The window carries the Tundra dark theme and its fonts: Terminus, as in Tundra,
+from 12 to 32 pixels and their multiples, with DejaVu Sans Mono and Symbols
+Nerd Font Mono for what Terminus lacks. A row is half again as tall as the
+font. A `theme` file next to the settings lies over that theme. A panel that
+does not fit scrolls with the wheel.
 
 The settings are kept in `$XDG_CONFIG_HOME/tessel/settings`, by default
 `~/.config/tessel/settings`, and on Windows in `%APPDATA%\Tessel\settings`.
@@ -97,8 +99,8 @@ those built in a sibling `../tundra-libtoa` (`TOA_DEV`) and `../tundra-libconf`
 (`CONF_DEV`); its unit tests need the header of wuffs. The portable builds carry everything inside: `make` downloads
 the versions pinned in `deps.mk` with `curl`, checks their SHA-256 and keeps
 them in `build/deps`. `TOA_SRC`, `CONF_SRC`, `WUFFS_SRC`, `DRAW_SRC`,
-`SDL_SRC`, `PIXMAN_SRC`, `FT_SRC`, `ZLIB_SRC`, `DEJAVU_SRC` and `NERD_SRC`
-point to other source trees.
+`SDL_SRC`, `PIXMAN_SRC`, `FT_SRC`, `ZLIB_SRC`, `DEJAVU_SRC`, `NERD_SRC` and
+`TERMINUS_SRC` point to other source trees.
 
 The installer installs Tessel for the user who runs it, without asking for an
 administrator, in `%LOCALAPPDATA%\Programs\Tessel`, with an entry in the Start
@@ -179,6 +181,7 @@ GPL-3.0-or-later. The portable builds carry, each under its own license:
 | FreeType | FreeType License |
 | wuffs | MIT or Apache-2.0 |
 | DejaVu fonts | Bitstream Vera license, changes in the public domain |
+| Terminus Font | SIL Open Font License 1.1 |
 | Symbols Nerd Font | MIT, and the licenses of the icon sets it gathers |
 
 Portions of this software are copyright © 2026 The FreeType Project

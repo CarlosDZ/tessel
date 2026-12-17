@@ -36,6 +36,10 @@ DEJAVU_VERSION = 2.37
 DEJAVU_URL = https://github.com/dejavu-fonts/dejavu-fonts/releases/download/version_2_37/dejavu-fonts-ttf-$(DEJAVU_VERSION).tar.bz2
 DEJAVU_SHA256 = fa9ca4d13871dd122f61258a80d01751d603b4d3ee14095d65453b4e846e17d7
 
+TERMINUS_VERSION = 4.49.1
+TERMINUS_URL = https://downloads.sourceforge.net/project/terminus-font/terminus-font-4.49/terminus-font-$(TERMINUS_VERSION).tar.gz
+TERMINUS_SHA256 = d961c1b781627bf417f9b340693d64fc219e0113ad3a3af1a3424c7aa373ef79
+
 NERD_VERSION = 3.5.1
 NERD_URL = https://github.com/ryanoasis/nerd-fonts/releases/download/v$(NERD_VERSION)/NerdFontsSymbolsOnly.tar.xz
 NERD_SHA256 = 01172f37db8543edb102e5cb5c64101c9f4686630804d49b419aa07b23a69996

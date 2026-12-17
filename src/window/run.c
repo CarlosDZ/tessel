@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <tundra/draw.h>
+#include <zlib.h>
 
 #include "app.h"
 #include "embed.h"
@@ -20,6 +21,7 @@
 
 #define RUN_NEW 32
 #define RUN_FONT_PX 16
+#define RUN_TER_SIZES 9
 #define RUN_W 1280
 #define RUN_H 720
 #define RUN_MIN_W 480
@@ -41,6 +43,10 @@ static struct screen run_screen;
 static SDL_Window *run_win;
 static SDL_Renderer *run_ren;
 static struct tdraw_font *run_font, *run_bold;
+static const int run_ter_px[RUN_TER_SIZES] = {12, 14, 16, 18, 20,
+                                              22, 24, 28, 32};
+static struct tdraw_font_face run_ter[2 * RUN_TER_SIZES];
+static unsigned char *run_ter_data;
 static struct theme *run_base;
 static struct {
 	float pressure, tilt_x, tilt_y, x, y;
@@ -343,23 +349,97 @@ static void run_pick_done(struct app *a, const SDL_UserEvent *u) {
 	SDL_free(why);
 }
 
+static void run_ter_split(size_t len) {
+	unsigned char *p = run_ter_data, *end = run_ter_data + len;
+	int k = 0;
+
+	while (p < end && k < 2 * RUN_TER_SIZES) {
+		unsigned char *nl = memchr(p, '\n', (size_t)(end - p));
+		unsigned char *next = nl ? nl + 1 : end;
+
+		if (end - p >= 9 && !SDL_strncasecmp((const char *)p, "startfont", 9)) {
+			if (k)
+				run_ter[k - 1].len =
+				    (size_t)(p - (const unsigned char *)run_ter[k - 1].data);
+			run_ter[k++].data = p;
+		}
+		p = next;
+	}
+	if (k)
+		run_ter[k - 1].len =
+		    (size_t)(end - (const unsigned char *)run_ter[k - 1].data);
+}
+
+static int run_terminus(void) {
+	const unsigned char *gz = embed_terminus;
+	size_t n = (size_t)(embed_terminus_end - embed_terminus), len;
+	z_stream z;
+	int ok;
+
+	if (run_ter_data)
+		return 0;
+	if (n < 18)
+		return -1;
+	len = (size_t)gz[n - 4] | (size_t)gz[n - 3] << 8 | (size_t)gz[n - 2] << 16 |
+	      (size_t)gz[n - 1] << 24;
+	if (!len || !(run_ter_data = malloc(len)))
+		return -1;
+	memset(&z, 0, sizeof(z));
+	if (inflateInit2(&z, 16 + MAX_WBITS) != Z_OK) {
+		free(run_ter_data);
+		run_ter_data = NULL;
+		return -1;
+	}
+	z.next_in = (Bytef *)gz;
+	z.avail_in = (uInt)n;
+	z.next_out = run_ter_data;
+	z.avail_out = (uInt)len;
+	ok = inflate(&z, Z_FINISH) == Z_STREAM_END && z.total_out == len;
+	inflateEnd(&z);
+	if (!ok) {
+		free(run_ter_data);
+		run_ter_data = NULL;
+		return -1;
+	}
+	run_ter_split(len);
+	return 0;
+}
+
+static int run_ter_fit(int px, int *size) {
+	for (int s = px; s >= run_ter_px[0]; s--)
+		for (int i = RUN_TER_SIZES - 1; i >= 0; i--)
+			if (s % run_ter_px[i] == 0 && run_ter[2 * i + 1].len) {
+				*size = s;
+				return i;
+			}
+	return -1;
+}
+
 static int run_fonts(struct app *a) {
 	float k = SDL_GetWindowDisplayScale(run_win);
-	int px = (int)lroundf(RUN_FONT_PX * (k > 0 ? k : 1.0f));
-	struct tdraw_font_face mono[2] = {
-	    {embed_mono, (size_t)(embed_mono_end - embed_mono)},
-	    {embed_symbols, (size_t)(embed_symbols_end - embed_symbols)}};
-	struct tdraw_font_face bold[2] = {
-	    {embed_bold, (size_t)(embed_bold_end - embed_bold)}, mono[1]};
+	int px = (int)lroundf(RUN_FONT_PX * (k > 0 ? k : 1.0f)), t, n = 0;
+	struct tdraw_font_face mono[3], bold[3];
 	struct tdraw_font_metrics m;
 	struct tdraw_font *f, *b;
 	const char *err = NULL;
 
-	if (!(f = tdraw_font_mem(mono, 2, px, &err))) {
+	t = run_terminus() ? -1 : run_ter_fit(px, &px);
+	if (t >= 0) {
+		mono[n] = run_ter[2 * t];
+		bold[n++] = run_ter[2 * t + 1];
+	}
+	mono[n] = (struct tdraw_font_face){embed_mono,
+	                                   (size_t)(embed_mono_end - embed_mono)};
+	bold[n++] = (struct tdraw_font_face){embed_bold,
+	                                     (size_t)(embed_bold_end - embed_bold)};
+	mono[n] = bold[n] = (struct tdraw_font_face){
+	    embed_symbols, (size_t)(embed_symbols_end - embed_symbols)};
+	n++;
+	if (!(f = tdraw_font_mem(mono, n, px, &err))) {
 		run_say(a, TEXT_WINDOW_FONT, err ? err : "", NULL);
 		return -1;
 	}
-	b = tdraw_font_mem(bold, 2, px, &err);
+	b = tdraw_font_mem(bold, n, px, &err);
 	tdraw_font_metrics(f, &m);
 	if (m.cell < 1 || m.height < 1) {
 		tdraw_font_free(f);
@@ -373,7 +453,7 @@ static int run_fonts(struct app *a) {
 	run_font = f;
 	run_bold = b;
 	run_cw = m.cell;
-	run_ch = m.height;
+	run_ch = m.height * 3 / 2;
 	return 0;
 }
 
@@ -676,6 +756,9 @@ static void run_close(void) {
 	tdraw_font_free(run_font);
 	tdraw_font_free(run_bold);
 	run_font = run_bold = NULL;
+	free(run_ter_data);
+	run_ter_data = NULL;
+	memset(run_ter, 0, sizeof(run_ter));
 	if (run_ren)
 		SDL_DestroyRenderer(run_ren);
 	if (run_win)

@@ -48,10 +48,11 @@ FT_SRC ?= $(DEPS)/freetype-$(FT_VERSION)
 ZLIB_SRC ?= $(DEPS)/zlib-$(ZLIB_VERSION)
 DEJAVU_SRC ?= $(DEPS)/dejavu-$(DEJAVU_VERSION)
 NERD_SRC ?= $(DEPS)/nerd-$(NERD_VERSION)
+TERMINUS_SRC ?= $(DEPS)/terminus-font-$(TERMINUS_VERSION)
 WUFFS_LICENSE ?= $(DEPS)/wuffs-license-$(WUFFS_VERSION)
 FETCHED = $(filter $(DEPS)/%,$(TOA_SRC) $(CONF_SRC) $(WUFFS_SRC) $(DRAW_SRC) \
           $(SDL_SRC) $(PIXMAN_SRC) $(FT_SRC) $(ZLIB_SRC) $(DEJAVU_SRC) \
-          $(NERD_SRC))
+          $(NERD_SRC) $(TERMINUS_SRC))
 OBJCOPY ?= $(patsubst %gcc,%objcopy,$(CC))
 SDL_PREFIX = $(BUILD)/sdl
 SDL_LIB = $(SDL_PREFIX)/lib/libSDL3.a
@@ -72,7 +73,7 @@ ZLIB_OBJS = $(patsubst %,$(BUILD)/lib/z/%.o,adler32 compress crc32 deflate \
             inffast inflate inftrees trees uncompr zutil)
 FT_OBJS = $(patsubst %,$(BUILD)/lib/ft/%.o,base/ftsystem base/ftinit \
           base/ftdebug base/ftbase base/ftbitmap base/ftglyph base/ftmm \
-          gzip/ftgzip sfnt/sfnt \
+          gzip/ftgzip sfnt/sfnt bdf/bdf \
           truetype/truetype smooth/smooth raster/raster psnames/psnames \
           autofit/autofit)
 PIXMAN_C = pixman pixman-access pixman-access-accessors pixman-arm \
@@ -200,9 +201,16 @@ $(PIXMAN_OBJS): $(BUILD)/lib/pixman/%.o: | $(FETCHED) \
 		-Ideps/pixman -I$(PIXMAN_GEN) -I$(PIXMAN_SRC)/pixman \
 		-MMD -MP -c $(PIXMAN_SRC)/pixman/$*.c -o $@
 
-$(EMBED_OBJ): deps/embed.S | $(FETCHED)
+TERMINUS_PX = 12 14 16 18 20 22 24 28 32
+$(GEN)/terminus.gz: deps.mk | $(FETCHED)
+	@mkdir -p $(dir $@)
+	cat $(foreach p,$(TERMINUS_PX),$(TERMINUS_SRC)/ter-u$(p)n.bdf \
+		$(TERMINUS_SRC)/ter-u$(p)b.bdf) | gzip -9n > $@
+
+$(EMBED_OBJ): deps/embed.S $(GEN)/terminus.gz | $(FETCHED)
 	@mkdir -p $(dir $@)
 	$(CC) -c deps/embed.S -o $@ \
+		-DEMBED_TERMINUS='"$(abspath $(GEN))/terminus.gz"' \
 		-DEMBED_MONO='"$(abspath $(DEJAVU_SRC))/ttf/DejaVuSansMono.ttf"' \
 		-DEMBED_BOLD='"$(abspath $(DEJAVU_SRC))/ttf/DejaVuSansMono-Bold.ttf"' \
 		-DEMBED_SYMBOLS='"$(abspath $(NERD_SRC))/SymbolsNerdFontMono-Regular.ttf"' \
@@ -233,6 +241,9 @@ $(DEPS)/dejavu-$(DEJAVU_VERSION):
 
 $(DEPS)/nerd-$(NERD_VERSION):
 	sh tools/fetch.sh $(NERD_URL) $(NERD_SHA256) $@
+
+$(DEPS)/terminus-font-$(TERMINUS_VERSION):
+	sh tools/fetch.sh $(TERMINUS_URL) $(TERMINUS_SHA256) $@
 endif
 
 $(DEPS)/tundra-libtoa-$(TOA_VERSION):
@@ -283,6 +294,7 @@ define licenses
 	cp $(ZLIB_SRC)/LICENSE $(1)/licenses/zlib.txt
 	cp $(WUFFS_LICENSE)/LICENSE $(1)/licenses/wuffs.txt
 	cp $(DEJAVU_SRC)/LICENSE $(1)/licenses/DejaVu.txt
+	cp $(TERMINUS_SRC)/OFL.TXT $(1)/licenses/Terminus.txt
 	cat $(NERD_SRC)/LICENSE $(NERD_SRC)/README.md \
 		> $(1)/licenses/SymbolsNerdFont.txt
 endef

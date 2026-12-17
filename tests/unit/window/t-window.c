@@ -172,8 +172,8 @@ static int same_as(const char *name) {
 static void canvas_at(float *x, float *y) {
 	const struct app *a = &run_app;
 
-	*x = (float)((a->place.canvas.x + a->place.canvas.w / 2) * a->cw);
-	*y = (float)((a->place.canvas.y + a->place.canvas.h / 2) * a->ch);
+	*x = (float)(a->place.canvas.x * a->cw + a->place.canvas.w * a->cw / 2);
+	*y = (float)(a->place.canvas.y * a->ch + a->place.canvas.h * a->ch / 2);
 }
 
 static void test_start(void) {

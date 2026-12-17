@@ -66,8 +66,13 @@ void comp_free(struct comp *p) {
 
 void comp_fonts(struct comp *p, struct tdraw_font *font,
                 struct tdraw_font *bold) {
+	struct tdraw_font_metrics m = {0, 0, 0};
+
+	if (font)
+		tdraw_font_metrics(font, &m);
 	p->font = font;
 	p->bold = bold;
+	p->font_h = m.height;
 	p->fresh = 1;
 }
 
@@ -279,6 +284,7 @@ static void comp_glyphs(const struct comp *p, const struct scene *sc,
 	uint32_t text = p->tone[TONE_TEXT], dim = p->tone[TONE_DIM];
 	int y0 = r.y / sc->ch, y1 = (r.y + r.h - 1) / sc->ch;
 	int x0 = r.x / sc->cw - 1, x1 = (r.x + r.w - 1) / sc->cw + 1;
+	int dy = p->font_h > 0 && p->font_h < sc->ch ? (sc->ch - p->font_h) / 2 : 0;
 
 	x0 = x0 < 0 ? 0 : x0;
 	x1 = x1 >= sc->cols ? sc->cols - 1 : x1;
@@ -293,8 +299,8 @@ static void comp_glyphs(const struct comp *p, const struct scene *sc,
 
 			if (!c.cp || c.cp == ' ' || !f)
 				continue;
-			tdraw_text(p->co, f, x * sc->cw, y * sc->ch, b, comp_utf8(b, c.cp),
-			           c.attr & SC_DIM ? dim : text);
+			tdraw_text(p->co, f, x * sc->cw, y * sc->ch + dy, b,
+			           comp_utf8(b, c.cp), c.attr & SC_DIM ? dim : text);
 		}
 }
 
