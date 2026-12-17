@@ -3,16 +3,6 @@
 
 #include "screen.h"
 
-static const char *const screen_tones[] = {
-    "",       "background", "surface", "text",  "dim",
-    "border", "focus",      "accent",  "alert",
-};
-
-static const uint32_t screen_fallback[] = {
-    0,           0xff0f1417u, 0xff1f2529u, 0xffccd2d6u, 0xff889196u,
-    0xff3e494fu, 0xff5c96ffu, 0xff66dc5cu, 0xffff1712u,
-};
-
 void screen_init(struct screen *s, SDL_Renderer *ren) {
 	memset(s, 0, sizeof(*s));
 	s->ren = ren;
@@ -245,7 +235,6 @@ static int screen_present(struct screen *s) {
 int screen_frame(struct screen *s, const struct scene *sc,
                  const struct app *a) {
 	int img[COMP_IMAGES][2];
-	uint32_t tone[TONE_ARGB];
 	int w, h, rc;
 
 	if (!SDL_GetCurrentRenderOutputSize(s->ren, &w, &h))
@@ -267,10 +256,7 @@ int screen_frame(struct screen *s, const struct scene *sc,
 		img[i][0] = s->img[i].t ? s->img[i].w : 0;
 		img[i][1] = s->img[i].t ? s->img[i].h : 0;
 	}
-	for (int i = 0; i < TONE_ARGB; i++)
-		tone[i] = theme_get(a->theme, screen_tones[i], screen_fallback[i]);
-	tone[TONE_NONE] = 0;
-	if ((rc = comp_frame(&s->comp, sc, w, h, tone, img)) < 0)
+	if ((rc = comp_frame(&s->comp, sc, w, h, sc->tone, img)) < 0)
 		return -1;
 	if (rc > 0 && screen_upload(s) < 0)
 		return -1;

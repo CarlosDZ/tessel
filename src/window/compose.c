@@ -43,14 +43,6 @@ uint32_t comp_premul(uint32_t argb) {
 	       ((argb & 0xff) * a + 127) / 255;
 }
 
-static uint32_t comp_mix(uint32_t a, uint32_t b) {
-	uint32_t out = 0xff000000u;
-
-	for (int sh = 0; sh < 24; sh += 8)
-		out |= ((a >> sh & 0xff) + (b >> sh & 0xff)) / 2 << sh;
-	return out;
-}
-
 void comp_init(struct comp *p) {
 	memset(p, 0, sizeof(*p));
 	p->fresh = 1;
@@ -284,8 +276,7 @@ static size_t comp_utf8(char *b, uint32_t cp) {
 
 static void comp_glyphs(const struct comp *p, const struct scene *sc,
                         struct rect r) {
-	uint32_t text = p->tone[TONE_TEXT];
-	uint32_t dim = comp_mix(text, p->tone[TONE_BACKGROUND]);
+	uint32_t text = p->tone[TONE_TEXT], dim = p->tone[TONE_DIM];
 	int y0 = r.y / sc->ch, y1 = (r.y + r.h - 1) / sc->ch;
 	int x0 = r.x / sc->cw - 1, x1 = (r.x + r.w - 1) / sc->cw + 1;
 

@@ -5,6 +5,32 @@
 #include "icons.h"
 #include "scene.h"
 
+static const struct {
+	const char *name, *system;
+	uint32_t argb;
+} sc_tones[TONE_ARGB] = {
+    [TONE_BACKGROUND] = {"tessel.background", NULL, 0xff1c1c1cu},
+    [TONE_SURFACE] = {"tessel.surface", NULL, 0xff262626u},
+    [TONE_RAISED] = {"tessel.raised", NULL, 0xff333333u},
+    [TONE_TEXT] = {"tessel.text", NULL, 0xffd4d4d4u},
+    [TONE_DIM] = {"tessel.dim", NULL, 0xff8c8c8cu},
+    [TONE_BORDER] = {"tessel.border", NULL, 0xff404040u},
+    [TONE_FOCUS] = {"tessel.focus", "focus", 0xff5c96ffu},
+    [TONE_ACCENT] = {"tessel.accent", "accent", 0xff66dc5cu},
+    [TONE_ALERT] = {"tessel.alert", "alert", 0xffff1712u},
+};
+
+void scene_tones(const struct theme *t, uint32_t *tone) {
+	tone[TONE_NONE] = 0;
+	for (int i = 1; i < TONE_ARGB; i++) {
+		uint32_t v = sc_tones[i].argb;
+
+		if (sc_tones[i].system)
+			v = theme_get(t, sc_tones[i].system, v);
+		tone[i] = theme_get(t, sc_tones[i].name, v);
+	}
+}
+
 void scene_init(struct scene *sc) { memset(sc, 0, sizeof(*sc)); }
 
 void scene_free(struct scene *sc) {
@@ -597,8 +623,9 @@ int scene_build(struct scene *sc, struct app *a) {
 	    (sc->cols * sc->cw + SCENE_CHECKER_PX - 1) / SCENE_CHECKER_PX;
 	sc->checker_h =
 	    (sc->rows * sc->ch + SCENE_CHECKER_PX - 1) / SCENE_CHECKER_PX;
-	sc->checker[0] = theme_get(a->theme, "background", 0xff0f1417u);
-	sc->checker[1] = theme_get(a->theme, "border", 0xff3e494fu);
+	sc->checker[0] = theme_get(a->theme, "tessel.checker", 0xff3c3c3cu);
+	sc->checker[1] = theme_get(a->theme, "tessel.checker2", 0xff4b4b4bu);
+	scene_tones(a->theme, sc->tone);
 	n = (size_t)(sc->cols > 0 ? sc->cols : 0) *
 	    (size_t)(sc->rows > 0 ? sc->rows : 0);
 	if (n > sc->cap_cell) {

@@ -26,6 +26,7 @@ enum tone {
 	TONE_NONE,
 	TONE_BACKGROUND,
 	TONE_SURFACE,
+	TONE_RAISED,
 	TONE_TEXT,
 	TONE_DIM,
 	TONE_BORDER,
@@ -75,8 +76,10 @@ struct scene {
 	uint32_t trace_serial;
 	int checker_w, checker_h;
 	uint32_t checker[2];
+	uint32_t tone[TONE_ARGB];
 };
 
+void scene_tones(const struct theme *t, uint32_t *tone);
 void scene_init(struct scene *sc);
 void scene_free(struct scene *sc);
 int scene_build(struct scene *sc, struct app *a);

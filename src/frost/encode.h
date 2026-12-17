@@ -8,6 +8,7 @@
 
 #define ENC_POOL 15000
 #define ENC_PART 96000
+#define ENC_BACK (SCENE_LAYERS + 1)
 
 struct buf {
 	char *p;
@@ -25,6 +26,7 @@ struct enc {
 	struct rect box[SCENE_LAYERS];
 	struct view canvas, preview;
 	int fresh, attr;
+	uint32_t ink[2], back;
 	int checker_w, checker_h;
 	uint32_t checker[2];
 	uint32_t ref_serial, trace_serial;

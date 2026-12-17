@@ -9,11 +9,6 @@
 #define APC "\x1b_frost "
 #define ST "\x1b\\"
 
-static const char *const enc_tones[] = {
-    "",       "background", "surface", "text",  "dim",
-    "border", "focus",      "accent",  "alert",
-};
-
 static void buf_put(struct buf *b, const void *p, size_t n) {
 	if (b->failed || !n)
 		return;
@@ -141,12 +136,12 @@ static void buf_rect(struct buf *b, const struct scene *sc, struct rect r) {
 	buf_num(b, enc_unit(r.y + r.h, sc->ch) - y);
 }
 
-static void buf_color(struct buf *b, struct sc_color c) {
-	if (c.tone == TONE_ARGB)
-		buf_fmt(b, " #%06x%02x", (unsigned)(c.argb & 0xffffff),
-		        (unsigned)(c.argb >> 24));
-	else
-		buf_fmt(b, " %s", enc_tones[c.tone]);
+static void buf_color(struct buf *b, const struct scene *sc,
+                      struct sc_color c) {
+	uint32_t argb = c.tone == TONE_ARGB ? c.argb : sc->tone[c.tone];
+
+	buf_fmt(b, " #%06x%02x", (unsigned)(argb & 0xffffff),
+	        (unsigned)(argb >> 24));
 }
 
 static int enc_cost(const struct sc_shape *s) {
@@ -155,11 +150,9 @@ static int enc_cost(const struct sc_shape *s) {
 	if (s->kind != SC_RECT)
 		return 0;
 	if (s->fill.tone != TONE_NONE)
-		n += s->fill.tone == TONE_ARGB ? 9
-		                               : (int)strlen(enc_tones[s->fill.tone]);
+		n += 9;
 	if (s->line.tone != TONE_NONE && s->line_px > 0)
-		n += s->line.tone == TONE_ARGB ? 9
-		                               : (int)strlen(enc_tones[s->line.tone]);
+		n += 9;
 	return n;
 }
 
@@ -183,11 +176,11 @@ static void enc_shape(struct buf *b, const struct scene *sc,
 	buf_rect(b, sc, s->r);
 	if (s->fill.tone != TONE_NONE) {
 		buf_str(b, " fill");
-		buf_color(b, s->fill);
+		buf_color(b, sc, s->fill);
 	}
 	if (s->line.tone != TONE_NONE && s->line_px > 0) {
 		buf_str(b, " line");
-		buf_color(b, s->line);
+		buf_color(b, sc, s->line);
 		buf_fmt(b, " %d", s->line_px);
 	}
 }
@@ -271,12 +264,31 @@ static int enc_grid(struct enc *e, const struct scene *sc, struct buf *b) {
 	e->rows = sc->rows;
 	enc_forget(e);
 	buf_str(b, "\x1b[0m\x1b[2J");
-	e->attr = 0;
+	e->attr = -1;
 	e->fresh = 0;
+	e->back = sc->tone[TONE_BACKGROUND];
+	buf_fmt(b, "\x1b[H" APC "layer %d below; rect 0 0", ENC_BACK);
+	buf_num(b, (long)sc->cols * 64);
+	buf_num(b, (long)sc->rows * 64);
+	buf_str(b, " fill");
+	buf_color(b, sc, (struct sc_color){TONE_BACKGROUND, 0});
+	buf_str(b, ST);
 	return 0;
 }
 
+static void enc_ink(struct buf *b, uint32_t argb) {
+	buf_fmt(b, "\x1b[38;2;%u;%u;%um", (unsigned)(argb >> 16 & 0xff),
+	        (unsigned)(argb >> 8 & 0xff), (unsigned)(argb & 0xff));
+}
+
 static void enc_cells(struct enc *e, const struct scene *sc, struct buf *b) {
+	if (e->ink[0] != sc->tone[TONE_TEXT] || e->ink[1] != sc->tone[TONE_DIM]) {
+		e->ink[0] = sc->tone[TONE_TEXT];
+		e->ink[1] = sc->tone[TONE_DIM];
+		e->attr = -1;
+		for (size_t i = 0; i < (size_t)sc->cols * (size_t)sc->rows; i++)
+			e->grid[i] = (struct sc_cell){0, 0};
+	}
 	for (int y = 0; y < sc->rows; y++) {
 		int at = -1;
 
@@ -292,8 +304,7 @@ static void enc_cells(struct enc *e, const struct scene *sc, struct buf *b) {
 				buf_str(b, "\x1b[0m");
 				if (c.attr & SC_BOLD)
 					buf_str(b, "\x1b[1m");
-				if (c.attr & SC_DIM)
-					buf_str(b, "\x1b[2m");
+				enc_ink(b, e->ink[c.attr & SC_DIM ? 1 : 0]);
 				e->attr = c.attr;
 			}
 			buf_utf8(b, c.cp);
@@ -379,9 +390,7 @@ static int enc_checker(struct enc *e, const struct scene *sc, struct buf *b) {
 	    sc->checker[1] != e->checker[1]) {
 		buf_fmt(b, APC "image %d colors 1", SCENE_CHECKER);
 		for (int i = 0; i < 2; i++)
-			buf_fmt(b, " %s#%06x%02x",
-			        enc_tones[i ? TONE_BORDER : TONE_BACKGROUND],
-			        (unsigned)(sc->checker[i] & 0xffffff),
+			buf_fmt(b, " #%06x%02x", (unsigned)(sc->checker[i] & 0xffffff),
 			        (unsigned)(sc->checker[i] >> 24));
 		buf_str(b, ST);
 		e->checker[0] = sc->checker[0];
@@ -522,6 +531,8 @@ static int enc_layers(struct enc *e, const struct scene *sc, struct buf *b) {
 
 int enc_frame(struct enc *e, const struct scene *sc, const struct doc *d,
               const struct theme *other, struct buf *b) {
+	if (e->back != sc->tone[TONE_BACKGROUND])
+		e->fresh = 1;
 	if (enc_grid(e, sc, b) < 0)
 		return -1;
 	enc_cells(e, sc, b);

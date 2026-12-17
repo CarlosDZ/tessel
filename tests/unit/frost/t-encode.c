@@ -252,8 +252,7 @@ static int checker_ok(void) {
 
 	snprintf(head, sizeof(head), "image 3 canvas %d %d", w, h);
 	if (count_apc(head) != 1 || !(c = find_apc("image 3 colors 1 ", &len)) ||
-	    len != 17 + 19 + 16 || memcmp(c + 17, "background#0f1417ff ", 20) ||
-	    memcmp(c + 37, "border#", 7))
+	    len != 17 + 10 + 9 || memcmp(c + 17, "#3c3c3cff #4b4b4bff", 19))
 		return 0;
 	while ((p = apc_next(p, end, &body, &len))) {
 		int x, y, zw, zh, at;
@@ -281,7 +280,10 @@ static void test_first(void) {
 	CHECK(count_apc("image 1 zone ") == 0, "a blank drawing sends no pixels");
 	CHECK(count_apc("image 2 ") == 0, "the preview image waits for play");
 	CHECK(checker_ok(), "the checker is made, coloured and filled");
-	CHECK(count_apc("layer ") == sc.nl && sc.nl > 3, "every layer is sent");
+	CHECK(count_apc("layer ") == sc.nl + 1 && sc.nl > 3,
+	      "every layer is sent, and the background");
+	CHECK(count_apc("layer 49 below; rect 0 0 200 56 fill #1c1c1cff") == 1,
+	      "the background covers the screen in the grey of tessel");
 	for (int l = 0; l < sc.nl; l++)
 		exact &= layer_exact(l, &pool);
 	CHECK(exact, "every shape lands on its pixels");
@@ -316,7 +318,7 @@ static void test_resize(void) {
 	app_resize(&a, COLS - 20, ROWS, CW, CH);
 	enc_reset(&e);
 	frame();
-	CHECK(has("\x1b[2J") && count_apc("layer ") == sc.nl,
+	CHECK(has("\x1b[2J") && count_apc("layer ") == sc.nl + 1,
 	      "a resize sends the whole screen again");
 	CHECK(checker_ok(), "and a checker of its size");
 	CHECK(count_apc("image 1 canvas") == 0, "but not the canvas");
@@ -394,7 +396,7 @@ static void test_restack(void) {
 	put_layer(&m, (struct rect){20, 20, 40, 40}, 0xffff0000);
 	b.n = 0;
 	enc_frame(&x, &m, NULL, NULL, &b);
-	CHECK(count_apc("layer ") == 3, "three layers");
+	CHECK(count_apc("layer ") == 4, "three layers and the background");
 	m.s[0].fill.argb = 0xff000080;
 	b.n = 0;
 	enc_frame(&x, &m, NULL, NULL, &b);
@@ -409,9 +411,10 @@ static void test_restack(void) {
 	m.cell[21] = (struct sc_cell){0xf0208, SC_BOLD};
 	b.n = 0;
 	enc_frame(&x, &m, NULL, NULL, &b);
-	CHECK(b.n == strlen("\x1b[2;2H\x1b[0m\x1b[1m\xf3\xb0\x88\x88") &&
-	          has("\x1b[2;2H\x1b[0m\x1b[1m\xf3\xb0\x88\x88"),
-	      "one cell, bold, in utf-8");
+	CHECK(b.n == strlen("\x1b[2;2H\x1b[0m\x1b[1m\x1b[38;2;0;0;0m"
+	                    "\xf3\xb0\x88\x88") &&
+	          has("\x1b[2;2H\x1b[0m\x1b[1m\x1b[38;2;0;0;0m\xf3\xb0\x88\x88"),
+	      "one cell, bold, in its colour, in utf-8");
 	enc_free(&x);
 	free(m.cell);
 }

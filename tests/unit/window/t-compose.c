@@ -12,8 +12,11 @@
 static struct scene sc;
 static struct comp cp;
 static uint32_t tone[TONE_ARGB] = {
-    0,           0xff101010u, 0xff202020u, 0xffe0e0e0u, 0xff808080u,
-    0xff404040u, 0xff0000ffu, 0xff00ff00u, 0xffff0000u,
+    [TONE_BACKGROUND] = 0xff101010u, [TONE_SURFACE] = 0xff202020u,
+    [TONE_RAISED] = 0xff303030u,     [TONE_TEXT] = 0xffe0e0e0u,
+    [TONE_DIM] = 0xff808080u,        [TONE_BORDER] = 0xff404040u,
+    [TONE_FOCUS] = 0xff0000ffu,      [TONE_ACCENT] = 0xff00ff00u,
+    [TONE_ALERT] = 0xffff0000u,
 };
 static const int img[COMP_IMAGES][2] = {{0, 0}, {8, 8}, {0, 0}, {0, 0}};
 static struct sc_cell cells[(W / CW) * (H / CH)];
