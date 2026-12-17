@@ -558,6 +558,29 @@ static void test_stop(void) {
 	      "starting asks for pixels, kitty keys and pastes");
 }
 
+static void test_look(void) {
+	const struct item *it = NULL;
+
+	frame();
+	for (int i = 0; i < a.nit; i++)
+		if (a.it[i].kind == IT_CANVAS)
+			it = &a.it[i];
+	a.hover = 1;
+	a.hx = (it->r.x + it->r.w / 2) * a.cw;
+	a.hy = (it->r.y + it->r.h / 2) * a.ch;
+	frame();
+	CHECK(sc.look == LOOK_CROSS && has("\x1b]22;crosshair\x1b\\"),
+	      "over the canvas the pointer is a cross");
+	frame();
+	CHECK(!has("\x1b]22;"), "said once");
+	a.hover = 0;
+	frame();
+	CHECK(has("\x1b]22;default\x1b\\"), "away from it, the arrow again");
+	b.n = 0;
+	enc_stop(&b);
+	CHECK(has("\x1b]22;default\x1b\\"), "and on leaving");
+}
+
 static void test_icons(void) {
 	static struct icons ic;
 	char head[64];
@@ -603,6 +626,7 @@ int main(void) {
 	test_pool();
 	test_refs();
 	test_icons();
+	test_look();
 	test_stop();
 	enc_free(&e);
 	scene_free(&sc);

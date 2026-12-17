@@ -786,6 +786,7 @@ int scene_build(struct scene *sc, struct app *a) {
 	sc->checker[0] = theme_get(a->theme, "tessel.checker", 0xff3c3c3cu);
 	sc->checker[1] = theme_get(a->theme, "tessel.checker2", 0xff4b4b4bu);
 	scene_tones(a->theme, sc->tone);
+	sc->look = app_look(a);
 	sc->stage =
 	    0xff000000u | theme_get(a->other ? a->other : a->theme, "background",
 	                            sc->tone[TONE_BACKGROUND]);

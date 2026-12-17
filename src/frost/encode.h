@@ -26,7 +26,7 @@ struct enc {
 	int pool[SCENE_LAYERS];
 	struct rect box[SCENE_LAYERS];
 	struct view canvas, preview;
-	int fresh, attr;
+	int fresh, attr, look;
 	uint32_t ink[2], back;
 	int checker_w, checker_h;
 	uint32_t checker[2];

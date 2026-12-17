@@ -77,8 +77,9 @@ colours of a drawing look. Its greys are `tessel.background`, `tessel.surface`,
 Under what is transparent goes a checker, or, from the View menu, the
 `background` of the theme or the first color as it is when chosen; the
 preview is always on the `background`. From a zoom of 8 a grid parts the
-pixels, unless it is turned off in View. Over the canvas the brush is outlined
-where it would paint.
+pixels, unless it is turned off in View. Over the canvas the pointer is a cross
+and the brush is outlined where it would paint; in Tundra the cross needs
+tundra-frost 0.7.
 
 In the window, the tip of a pen paints with the first colour and its eraser
 end erases while it touches; its buttons act as the right and middle buttons of

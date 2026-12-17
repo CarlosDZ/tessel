@@ -43,6 +43,8 @@ static struct scene run_scene;
 static struct icons run_icon_set;
 static struct screen run_screen;
 static SDL_Window *run_win;
+static SDL_Cursor *run_cursor[LOOK_MOVE + 1];
+static int run_look_now = LOOK_ARROW;
 static SDL_Renderer *run_ren;
 static struct tdraw_font *run_font, *run_bold;
 static const int run_ter_px[RUN_TER_SIZES] = {12, 14, 16, 18, 20,
@@ -686,6 +688,19 @@ static int run_requests(struct app *a) {
 	}
 }
 
+static void run_look(int look) {
+	static const SDL_SystemCursor sys[] = {SDL_SYSTEM_CURSOR_DEFAULT,
+	                                       SDL_SYSTEM_CURSOR_CROSSHAIR,
+	                                       SDL_SYSTEM_CURSOR_MOVE};
+
+	if (look == run_look_now || look < 0 || look > LOOK_MOVE)
+		return;
+	if (!run_cursor[look])
+		run_cursor[look] = SDL_CreateSystemCursor(sys[look]);
+	if (run_cursor[look] && SDL_SetCursor(run_cursor[look]))
+		run_look_now = look;
+}
+
 static int run_draw(struct app *a) {
 	run_title(a);
 	run_refs(a);
@@ -694,6 +709,7 @@ static int run_draw(struct app *a) {
 		app_say(a, TEXT_ERR_MEMORY, NULL, NULL);
 		return -1;
 	}
+	run_look(run_scene.look);
 	return 0;
 }
 
@@ -754,6 +770,12 @@ static int run_window(struct app *a) {
 }
 
 static void run_close(void) {
+	for (int i = 0; i <= LOOK_MOVE; i++) {
+		if (run_cursor[i])
+			SDL_DestroyCursor(run_cursor[i]);
+		run_cursor[i] = NULL;
+	}
+	run_look_now = LOOK_ARROW;
 	screen_free(&run_screen);
 	tdraw_font_free(run_font);
 	tdraw_font_free(run_bold);

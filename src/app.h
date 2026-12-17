@@ -176,6 +176,8 @@ struct item {
 	uint32_t argb;
 };
 
+enum look { LOOK_ARROW, LOOK_CROSS, LOOK_MOVE };
+
 enum drag {
 	DRAG_NONE,
 	DRAG_STROKE,
@@ -300,6 +302,7 @@ int app_dialog(struct app *a, int dlg, int target);
 int app_export(struct app *a, void **out, size_t *len, char *err);
 void app_export_name(const struct app *a, char *out, size_t n);
 void app_export_done(struct app *a, const char *path, int rc, const char *why);
+int app_look(const struct app *a);
 const struct ref *app_ref_shown(const struct app *a);
 const char *app_ref_path(const struct app *a);
 const char *app_traced(const struct app *a);

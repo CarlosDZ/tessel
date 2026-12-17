@@ -712,7 +712,19 @@ static void test_hover(void) {
 	send(PEV_MOVE, x, y, -1, 0);
 	send(PEV_LEAVE, 0, 0, -1, 0);
 	ui_build(&a);
-	CHECK(!hot_count(), "nothing is lit once the pointer leaves");
+	CHECK(!hot_count() && app_look(&a) == LOOK_ARROW,
+	      "nothing is lit once the pointer leaves, and it is an arrow");
+	send(PEV_MOVE, doc_px(4), doc_py(4), -1, 0);
+	ui_build(&a);
+	CHECK(app_look(&a) == LOOK_CROSS, "over the canvas it is a cross");
+	send(PEV_DOWN, doc_px(4), doc_py(4), 0, 0);
+	send(PEV_MOVE, x, y, 0, 0);
+	ui_build(&a);
+	CHECK(app_look(&a) == LOOK_CROSS, "and stays one while painting");
+	send(PEV_UP, x, y, 0, 0);
+	send(PEV_DOWN, doc_px(4), doc_py(4), 2, 0);
+	CHECK(app_look(&a) == LOOK_MOVE, "the middle button moves the drawing");
+	send(PEV_UP, doc_px(4), doc_py(4), 2, 0);
 }
 
 static void test_scroll(void) {

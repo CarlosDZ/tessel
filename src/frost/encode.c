@@ -8,6 +8,9 @@
 
 #define APC "\x1b_frost "
 #define ST "\x1b\\"
+#define OSC_LOOK "\x1b]22;"
+
+static const char *const enc_looks[] = {"default", "crosshair", "move"};
 
 static void buf_put(struct buf *b, const void *p, size_t n) {
 	if (b->failed || !n)
@@ -269,6 +272,7 @@ void enc_stop(struct buf *b) {
 	        SCENE_CANVAS, SCENE_PREVIEW, SCENE_CHECKER, SCENE_REF, SCENE_TRACE);
 	for (int t = 0; t < SCENE_ICON_TONES; t++)
 		buf_fmt(b, APC "image %d drop" ST, SCENE_ICONS + t);
+	buf_fmt(b, OSC_LOOK "%s" ST, enc_looks[LOOK_ARROW]);
 	buf_str(b, "\x1b[<u\x1b[?2004l\x1b[?1016l\x1b[?1006l\x1b[?1003l"
 	           "\x1b[?7h\x1b[0m\x1b[?25h\x1b[?1049l");
 }
@@ -622,5 +626,9 @@ int enc_frame(struct enc *e, const struct scene *sc, const struct doc *d,
 	if (enc_checker(e, sc, b) < 0 || enc_images(e, sc, b) < 0 ||
 	    enc_icons(e, sc, b) < 0)
 		return -1;
+	if (sc->look != e->look && sc->look >= 0 && sc->look <= LOOK_MOVE) {
+		buf_fmt(b, OSC_LOOK "%s" ST, enc_looks[sc->look]);
+		e->look = sc->look;
+	}
 	return enc_layers(e, sc, b) < 0 || b->failed ? -1 : 0;
 }

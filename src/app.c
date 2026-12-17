@@ -758,6 +758,17 @@ static int app_under(struct app *a, int act) {
 	return 0;
 }
 
+int app_look(const struct app *a) {
+	if (a->drag == DRAG_STROKE)
+		return LOOK_CROSS;
+	if (a->drag == DRAG_PAN)
+		return LOOK_MOVE;
+	for (int i = 0; a->drag == DRAG_NONE && i < a->nit; i++)
+		if (a->it[i].kind == IT_CANVAS && a->it[i].flags & IT_HOT)
+			return LOOK_CROSS;
+	return LOOK_ARROW;
+}
+
 int app_on(const struct app *a, int act) {
 	const struct doc *d = a->doc;
 	const struct ed *e = &a->ed;
