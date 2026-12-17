@@ -160,7 +160,7 @@ static int layer_exact(int l, int *pool) {
 
 	snprintf(head, sizeof(head), "layer %d below", l + 1);
 	if (!(body = find_apc(head, &len)))
-		return 0;
+		return sc.l[l].n == 0;
 	for (size_t i = 0; i < len;) {
 		size_t j = i;
 		int nt;
@@ -205,6 +205,14 @@ static int layer_exact(int l, int *pool) {
 		}
 	}
 	return si == sc.l[l].n;
+}
+
+static int full_layers(void) {
+	int n = 0;
+
+	for (int l = 0; l < sc.nl; l++)
+		n += sc.l[l].n > 0;
+	return n;
 }
 
 static int grid_same(void) {
@@ -282,8 +290,8 @@ static void test_first(void) {
 	CHECK(count_apc("image 1 zone ") == 0, "a blank drawing sends no pixels");
 	CHECK(count_apc("image 2 ") == 0, "the preview image waits for play");
 	CHECK(checker_ok(), "the checker is made, coloured and filled");
-	CHECK(count_apc("layer ") == sc.nl + 1 && sc.nl > 3,
-	      "every layer is sent, and the background");
+	CHECK(count_apc("layer ") == full_layers() + 1 && full_layers() > 3,
+	      "every layer with shapes is sent, and the background");
 	CHECK(count_apc("layer 49 below; rect 0 0 200 56 fill #1c1c1cff") == 1,
 	      "the background covers the screen in the grey of tessel");
 	for (int l = 0; l < sc.nl; l++)
@@ -320,7 +328,7 @@ static void test_resize(void) {
 	app_resize(&a, COLS - 20, ROWS, CW, CH);
 	enc_reset(&e);
 	frame();
-	CHECK(has("\x1b[2J") && count_apc("layer ") == sc.nl + 1,
+	CHECK(has("\x1b[2J") && count_apc("layer ") == full_layers() + 1,
 	      "a resize sends the whole screen again");
 	CHECK(checker_ok(), "and a checker of its size");
 	CHECK(count_apc("image 1 canvas") == 0, "but not the canvas");
@@ -571,11 +579,15 @@ static void test_look(void) {
 	frame();
 	CHECK(sc.look == LOOK_CROSS && has("\x1b]22;crosshair\x1b\\"),
 	      "over the canvas the pointer is a cross");
+	CHECK(count_apc("layer ") == 1 && count_apc("delete ") == 0,
+	      "and only the outline of the brush goes out");
 	frame();
 	CHECK(!has("\x1b]22;"), "said once");
 	a.hover = 0;
 	frame();
 	CHECK(has("\x1b]22;default\x1b\\"), "away from it, the arrow again");
+	CHECK(count_apc("layer ") == 0 && count_apc("delete ") == 1,
+	      "and only the outline goes away");
 	b.n = 0;
 	enc_stop(&b);
 	CHECK(has("\x1b]22;default\x1b\\"), "and on leaving");

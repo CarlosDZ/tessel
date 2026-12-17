@@ -285,7 +285,8 @@ static const struct sc_shape *tip_edge(int x, int y, int w, int h) {
 
 static void test_tip(void) {
 	const struct sc_shape *s;
-	int z, ox, oy;
+	struct rect box[SCENE_LAYERS];
+	int z, ox, oy, nl, moved;
 
 	fresh(16, 16);
 	a.set.grid = 0;
@@ -296,10 +297,18 @@ static void test_tip(void) {
 	oy = s->iy;
 	CHECK(count_color(TONE_TEXT, z, 1) == 0,
 	      "no outline while the pointer is away");
+	nl = sc.nl;
+	for (int l = 0; l < nl; l++)
+		box[l] = sc.l[l].box;
 	a.hover = 1;
 	a.hx = ox + 5 * z + z / 2;
 	a.hy = oy + 6 * z + 1;
 	scene_build(&sc, &a);
+	moved = 0;
+	for (int l = 0; l < nl && sc.nl == nl; l++)
+		moved += memcmp(&box[l], &sc.l[l].box, sizeof(box[l])) != 0;
+	CHECK(sc.nl == nl && moved == 1,
+	      "the other layers keep their place under the outline");
 	CHECK(tip_edge(ox + 5 * z, oy + 6 * z, z, 1) &&
 	          tip_edge(ox + 5 * z, oy + 7 * z - 1, z, 1) &&
 	          tip_edge(ox + 5 * z, oy + 6 * z, 1, z) &&

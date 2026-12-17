@@ -478,7 +478,6 @@ static void sc_tip(struct scene *sc, const struct app *a, struct rect box,
 	int px = sc_floor(a->hx - ox, z) - tx, py = sc_floor(a->hy - oy, z) - ty;
 	struct sc_color c = sc_tone(TONE_TEXT);
 
-	sc_layer(sc);
 	for (int j = 0; j <= n; j++)
 		for (int i = 0, s; i < n; i = s) {
 			int k = sc_tip_on(tip, n, i, j) - sc_tip_on(tip, n, i, j - 1);
@@ -576,7 +575,8 @@ static void sc_canvas(struct scene *sc, const struct app *a,
 		    sc,
 		    (struct rect){ox + a->cx * z - 1, oy + a->cy * z - 1, z + 2, z + 2},
 		    box, sc_tone(a->pen ? TONE_ACCENT : TONE_FOCUS));
-	else if (it->flags & IT_HOT && z > 0)
+	sc_layer(sc);
+	if (!a->cursor && it->flags & IT_HOT && z > 0)
 		sc_tip(sc, a, box, ox, oy);
 }
 
