@@ -257,6 +257,29 @@ static void comp_shape(const struct comp *p, struct tdraw_canvas *c,
 	}
 }
 
+static void comp_icon(const struct comp *p, struct tdraw_canvas *c,
+                      const struct sc_shape *s) {
+	static uint8_t m[ICON_SCALED_MAX * ICON_SCALED_MAX];
+	int px = s->r.w;
+	uint32_t ink = comp_color(p, s->fill);
+
+	if (!p->icons || px < 1 || px > ICON_SCALED_MAX || s->r.h != px ||
+	    s->image < 0 || s->image >= ICON_COUNT)
+		return;
+	icons_scale(p->icons, s->image, px, m);
+	for (int y = 0; y < px; y++)
+		for (int x = 0; x < px;) {
+			int x0;
+
+			while (x < px && !m[y * px + x])
+				x++;
+			for (x0 = x; x < px && m[y * px + x]; x++)
+				;
+			if (x > x0)
+				tdraw_fill(c, s->r.x + x0, s->r.y + y, x - x0, 1, ink);
+		}
+}
+
 static size_t comp_utf8(char *b, uint32_t cp) {
 	if (cp < 0x80) {
 		b[0] = (char)cp;
@@ -316,6 +339,8 @@ static void comp_region(struct comp *p, const struct scene *sc, struct rect r) {
 		for (int i = sc->l[k].first; i < sc->l[k].first + sc->l[k].n; i++)
 			if (sc->s[i].kind == SC_RECT && comp_meet(sc->s[i].r, r))
 				comp_shape(p, p->on_top[i] ? p->co : p->cu, &sc->s[i]);
+			else if (sc->s[i].kind == SC_ICON && comp_meet(sc->s[i].r, r))
+				comp_icon(p, p->on_top[i] ? p->co : p->cu, &sc->s[i]);
 	if (sc->cols > 0 && sc->rows > 0 && sc->cw > 0 && sc->ch > 0)
 		comp_glyphs(p, sc, r);
 	tdraw_unclip(p->cu);
@@ -362,6 +387,10 @@ int comp_frame(struct comp *p, const struct scene *sc, int w, int h,
 	}
 	if (memcmp(tone, p->tone, sizeof(p->tone)))
 		whole = 1;
+	if (sc->icons != p->icons) {
+		p->icons = sc->icons;
+		whole = 1;
+	}
 	memset(draw, 0, sizeof(draw));
 	ndraw = comp_draws(sc, w, h, img, draw, on_top);
 	if (ndraw != p->ndraw ||

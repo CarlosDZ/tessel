@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "app.h"
+#include "icons.h"
 
 #define SCENE_LAYERS 48
 #define SCENE_SHAPES 960
@@ -16,6 +17,8 @@
 #define SCENE_REF 4
 #define SCENE_TRACE 5
 #define SCENE_IMAGES 6
+#define SCENE_ICONS 6
+#define SCENE_ICON_TONES 3
 #define SCENE_UNIT 64
 #define SCENE_CHECKER_PX 8
 
@@ -41,7 +44,7 @@ struct sc_color {
 	uint32_t argb;
 };
 
-enum sc_kind { SC_RECT, SC_DRAW };
+enum sc_kind { SC_RECT, SC_DRAW, SC_ICON };
 
 struct sc_shape {
 	int kind;
@@ -77,6 +80,7 @@ struct scene {
 	int checker_w, checker_h;
 	uint32_t checker[2];
 	uint32_t tone[TONE_ARGB];
+	const struct icons *icons;
 };
 
 void scene_tones(const struct theme *t, uint32_t *tone);

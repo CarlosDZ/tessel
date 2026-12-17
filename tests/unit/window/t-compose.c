@@ -2,6 +2,8 @@
 #include <string.h>
 
 #include "compose.c"
+#include "icon-art.c"
+#include "icons.c"
 #include "test.h"
 
 #define W 80

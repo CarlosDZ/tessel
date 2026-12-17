@@ -47,12 +47,11 @@ PIXMAN_SRC ?= $(DEPS)/pixman-$(PIXMAN_VERSION)
 FT_SRC ?= $(DEPS)/freetype-$(FT_VERSION)
 ZLIB_SRC ?= $(DEPS)/zlib-$(ZLIB_VERSION)
 DEJAVU_SRC ?= $(DEPS)/dejavu-$(DEJAVU_VERSION)
-NERD_SRC ?= $(DEPS)/nerd-$(NERD_VERSION)
 TERMINUS_SRC ?= $(DEPS)/terminus-font-$(TERMINUS_VERSION)
 WUFFS_LICENSE ?= $(DEPS)/wuffs-license-$(WUFFS_VERSION)
 FETCHED = $(filter $(DEPS)/%,$(TOA_SRC) $(CONF_SRC) $(WUFFS_SRC) $(DRAW_SRC) \
           $(SDL_SRC) $(PIXMAN_SRC) $(FT_SRC) $(ZLIB_SRC) $(DEJAVU_SRC) \
-          $(NERD_SRC) $(TERMINUS_SRC))
+          $(TERMINUS_SRC))
 OBJCOPY ?= $(patsubst %gcc,%objcopy,$(CC))
 SDL_PREFIX = $(BUILD)/sdl
 SDL_LIB = $(SDL_PREFIX)/lib/libSDL3.a
@@ -116,8 +115,9 @@ SRCS = $(wildcard src/*.c src/$(OUT)/*.c)
 HDRS = $(wildcard src/*.h src/$(OUT)/*.h)
 GEN = $(BUILD)/gen
 LANGS = lang/en $(filter-out lang/en,$(sort $(wildcard lang/*)))
-GENS = $(GEN)/text-ids.h $(GEN)/text-langs.c
-OBJS = $(SRCS:src/%.c=$(BUILD)/%.o) $(GEN)/text-langs.o
+ICON_SRCS = $(sort $(wildcard icons/*.toas))
+GENS = $(GEN)/text-ids.h $(GEN)/text-langs.c $(GEN)/icon-art.c
+OBJS = $(SRCS:src/%.c=$(BUILD)/%.o) $(GEN)/text-langs.o $(GEN)/icon-art.o
 DEPFILES = $(OBJS:.o=.d) $(LIB_OBJS:.o=.d)
 
 all: $(TARGET)
@@ -147,6 +147,19 @@ $(BUILD)/%.o: src/%.c | $(FETCHED) $(SDL_LIB)
 $(GEN)/text-langs.o: $(GEN)/text-langs.c
 	$(CC) $(TUNDRA_STD) $(CPPFLAGS) $(CFLAGS) $(TUNDRA_INC) $(TUNDRA_DEFS) \
 		-c $< -o $@
+
+$(GEN)/icon-art.o: $(GEN)/icon-art.c src/icons.h
+	$(CC) $(TUNDRA_STD) $(CPPFLAGS) $(CFLAGS) $(TUNDRA_INC) $(TUNDRA_DEFS) \
+		-Isrc -c $< -o $@
+
+$(GEN)/icon-art.c: $(ICON_SRCS) Makefile
+	@mkdir -p $(dir $@)
+	{ printf '#include "icons.h"\n\nconst struct icon_src icon_srcs[] = {\n'; \
+	for f in $(ICON_SRCS); do n=$${f##*/}; printf '{"%s",\n' "$${n%.toas}"; \
+	sed 's/\\/\\\\/g; s/"/\\"/g; s/^/"/; s/$$/\\n"/' "$$f"; \
+	printf '},\n'; done; \
+	printf '};\n\nconst int icon_nsrcs = %d;\n' $(words $(ICON_SRCS)); \
+	} > $@.tmp && mv $@.tmp $@
 
 $(GEN)/text-ids.h: lang/en tools/text.sh
 	@mkdir -p $(dir $@)
@@ -213,7 +226,6 @@ $(EMBED_OBJ): deps/embed.S $(GEN)/terminus.gz | $(FETCHED)
 		-DEMBED_TERMINUS='"$(abspath $(GEN))/terminus.gz"' \
 		-DEMBED_MONO='"$(abspath $(DEJAVU_SRC))/ttf/DejaVuSansMono.ttf"' \
 		-DEMBED_BOLD='"$(abspath $(DEJAVU_SRC))/ttf/DejaVuSansMono-Bold.ttf"' \
-		-DEMBED_SYMBOLS='"$(abspath $(NERD_SRC))/SymbolsNerdFontMono-Regular.ttf"' \
 		-DEMBED_THEME='"$(abspath $(DRAW_SRC))/data/theme"'
 
 $(SDL_LIB): | $(FETCHED)
@@ -238,9 +250,6 @@ $(DEPS)/zlib-$(ZLIB_VERSION):
 
 $(DEPS)/dejavu-$(DEJAVU_VERSION):
 	sh tools/fetch.sh $(DEJAVU_URL) $(DEJAVU_SHA256) $@
-
-$(DEPS)/nerd-$(NERD_VERSION):
-	sh tools/fetch.sh $(NERD_URL) $(NERD_SHA256) $@
 
 $(DEPS)/terminus-font-$(TERMINUS_VERSION):
 	sh tools/fetch.sh $(TERMINUS_URL) $(TERMINUS_SHA256) $@
@@ -295,8 +304,7 @@ define licenses
 	cp $(WUFFS_LICENSE)/LICENSE $(1)/licenses/wuffs.txt
 	cp $(DEJAVU_SRC)/LICENSE $(1)/licenses/DejaVu.txt
 	cp $(TERMINUS_SRC)/OFL.TXT $(1)/licenses/Terminus.txt
-	cat $(NERD_SRC)/LICENSE $(NERD_SRC)/README.md \
-		> $(1)/licenses/SymbolsNerdFont.txt
+	cp icons/LICENSE $(1)/licenses/Pixelarticons.txt
 endef
 
 LINUX_DIST = tessel-$(VERSION)-linux-x64

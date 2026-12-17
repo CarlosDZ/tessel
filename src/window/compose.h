@@ -21,6 +21,7 @@ struct comp {
 	struct tdraw_canvas *cu, *co;
 	struct tdraw_font *font, *bold;
 	int font_h;
+	const struct icons *icons;
 	uint32_t tone[TONE_ARGB];
 	struct sc_cell *cell;
 	size_t cap_cell;

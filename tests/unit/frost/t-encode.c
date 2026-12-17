@@ -10,6 +10,7 @@
 #include "encode.c"
 #include "export.c"
 #include "gif.c"
+#include "icon-art.c"
 #include "icons.c"
 #include "import.c"
 #include "keys.c"
@@ -557,6 +558,31 @@ static void test_stop(void) {
 	      "starting asks for pixels, kitty keys and pastes");
 }
 
+static void test_icons(void) {
+	static struct icons ic;
+	char head[64];
+	int px = icons_px(CH);
+
+	CHECK(icons_init(&ic) == 0, "the icons are made");
+	sc.icons = &ic;
+	enc_reset(&e);
+	frame();
+	snprintf(head, sizeof(head), "image 6 canvas %d %d", ENC_ICON_COLS * px,
+	         (ICON_COUNT + ENC_ICON_COLS - 1) / ENC_ICON_COLS * px);
+	CHECK(count_apc(head) == 1 && count_apc("image 7 canvas ") == 1 &&
+	          count_apc("image 8 canvas ") == 1 &&
+	          count_apc("image 6 zone ") > 0 &&
+	          count_apc("image 7 colors 1 #8c8c8cff") == 1,
+	      "an atlas of icons goes up for each tone, in its colour");
+	CHECK(has("; draw 6 ") && has(" scale 1 at "),
+	      "and the icons are drawn from it at their size");
+	frame();
+	CHECK(count_apc("image 6 ") == 0, "it goes up once");
+	sc.icons = NULL;
+	e.icons = NULL;
+	e.icon_px = 0;
+}
+
 int main(void) {
 	struct theme *th = theme_new();
 
@@ -576,6 +602,7 @@ int main(void) {
 	test_restack();
 	test_pool();
 	test_refs();
+	test_icons();
 	test_stop();
 	enc_free(&e);
 	scene_free(&sc);

@@ -14,7 +14,6 @@ name##_end:
 
 EMBED(embed_mono, EMBED_MONO)
 EMBED(embed_bold, EMBED_BOLD)
-EMBED(embed_symbols, EMBED_SYMBOLS)
 EMBED(embed_theme, EMBED_THEME)
 EMBED(embed_terminus, EMBED_TERMINUS)
 

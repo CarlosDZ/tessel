@@ -12,8 +12,7 @@ It also carries, each under its own license, in this folder:
   wuffs               MIT or Apache-2.0             wuffs.txt
   DejaVu fonts        Bitstream Vera license        DejaVu.txt
   Terminus Font       SIL Open Font License 1.1     Terminus.txt
-  Symbols Nerd Font   MIT, and the licenses of      SymbolsNerdFont.txt
-                      the icon sets it gathers
+  Pixelarticons       MIT                           Pixelarticons.txt
 
 Portions of this software are copyright (c) 2026 The FreeType Project
 (https://freetype.org). All rights reserved.

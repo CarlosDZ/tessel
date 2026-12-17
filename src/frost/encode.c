@@ -156,8 +156,30 @@ static int enc_cost(const struct sc_shape *s) {
 	return n;
 }
 
+static int enc_icon_tone(int tone) {
+	return tone == TONE_DIM ? 1 : tone == TONE_FOCUS ? 2 : 0;
+}
+
+static void enc_icon(struct buf *b, const struct scene *sc,
+                     const struct sc_shape *s) {
+	int px = icons_px(sc->ch), w = s->r.w;
+	int col = s->image % ENC_ICON_COLS, row = s->image / ENC_ICON_COLS;
+
+	buf_fmt(b, "; draw %d", SCENE_ICONS + enc_icon_tone(s->fill.tone));
+	buf_rect(b, sc, s->r);
+	buf_str(b, " scale");
+	buf_num(b, (long)SCENE_UNIT * w / px);
+	buf_str(b, " at");
+	buf_num(b, enc_unit(-col * w, sc->cw));
+	buf_num(b, enc_unit(-row * w, sc->ch));
+}
+
 static void enc_shape(struct buf *b, const struct scene *sc,
                       const struct sc_shape *s) {
+	if (s->kind == SC_ICON) {
+		enc_icon(b, sc, s);
+		return;
+	}
 	if (s->kind == SC_DRAW) {
 		buf_fmt(b, "; draw %d", s->image);
 		buf_rect(b, sc, s->r);
@@ -245,6 +267,8 @@ void enc_stop(struct buf *b) {
 	            "image %d drop" ST APC "image %d drop" ST APC
 	            "image %d drop" ST APC "clear" ST,
 	        SCENE_CANVAS, SCENE_PREVIEW, SCENE_CHECKER, SCENE_REF, SCENE_TRACE);
+	for (int t = 0; t < SCENE_ICON_TONES; t++)
+		buf_fmt(b, APC "image %d drop" ST, SCENE_ICONS + t);
 	buf_str(b, "\x1b[<u\x1b[?2004l\x1b[?1016l\x1b[?1006l\x1b[?1003l"
 	           "\x1b[?7h\x1b[0m\x1b[?25h\x1b[?1049l");
 }
@@ -421,6 +445,54 @@ static int enc_checker(struct enc *e, const struct scene *sc, struct buf *b) {
 	return 0;
 }
 
+static int enc_icons(struct enc *e, const struct scene *sc, struct buf *b) {
+	int px = icons_px(sc->ch),
+	    rows = (ICON_COUNT + ENC_ICON_COLS - 1) / ENC_ICON_COLS;
+	int w = ENC_ICON_COLS * px, h = rows * px, band;
+	uint32_t ink[SCENE_ICON_TONES] = {sc->tone[TONE_TEXT], sc->tone[TONE_DIM],
+	                                  sc->tone[TONE_FOCUS]};
+	int resize = px != e->icon_px || sc->icons != e->icons;
+	uint8_t *img, m[ICON_SCALED_MAX * ICON_SCALED_MAX];
+
+	if (!sc->icons)
+		return 0;
+	for (int t = 0; t < SCENE_ICON_TONES; t++) {
+		if (resize)
+			buf_fmt(b, APC "image %d canvas %d %d" ST, SCENE_ICONS + t, w, h);
+		if (resize || ink[t] != e->icon_ink[t])
+			buf_fmt(b, APC "image %d colors 1 #%06x%02x" ST, SCENE_ICONS + t,
+			        (unsigned)(ink[t] & 0xffffff), (unsigned)(ink[t] >> 24));
+		e->icon_ink[t] = ink[t];
+	}
+	if (!resize)
+		return 0;
+	if (!(img = calloc((size_t)w * (size_t)h, 1)))
+		return -1;
+	for (int i = 0; i < ICON_COUNT; i++) {
+		int ox = i % ENC_ICON_COLS * px, oy = i / ENC_ICON_COLS * px;
+
+		icons_scale(sc->icons, i, px, m);
+		for (int y = 0; y < px; y++)
+			for (int x = 0; x < px; x++)
+				img[(size_t)(oy + y) * (size_t)w + (size_t)(ox + x)] =
+				    m[y * px + x];
+	}
+	band = VIEW_ZONE_PX / w;
+	for (int t = 0; t < SCENE_ICON_TONES; t++)
+		for (int y = 0; y < h; y += band) {
+			int n = h - y < band ? h - y : band;
+
+			buf_fmt(b, APC "image %d zone 0 %d %d %d ", SCENE_ICONS + t, y, w,
+			        n);
+			buf_b64(b, img + (size_t)y * (size_t)w, (size_t)w * (size_t)n);
+			buf_str(b, ST);
+		}
+	free(img);
+	e->icons = sc->icons;
+	e->icon_px = px;
+	return 0;
+}
+
 static void enc_send(int img, const uint8_t *p, size_t n, struct buf *b) {
 	for (size_t at = 0; at < n || !at; at += ENC_PART) {
 		size_t k = n - at < ENC_PART ? n - at : ENC_PART;
@@ -547,7 +619,8 @@ int enc_frame(struct enc *e, const struct scene *sc, const struct doc *d,
 	    enc_view(&e->preview, SCENE_PREVIEW, d, sc->preview_frame, other, b) <
 	        0)
 		return -1;
-	if (enc_checker(e, sc, b) < 0 || enc_images(e, sc, b) < 0)
+	if (enc_checker(e, sc, b) < 0 || enc_images(e, sc, b) < 0 ||
+	    enc_icons(e, sc, b) < 0)
 		return -1;
 	return enc_layers(e, sc, b) < 0 || b->failed ? -1 : 0;
 }

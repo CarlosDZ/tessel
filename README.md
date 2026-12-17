@@ -55,7 +55,16 @@ one needs the file dialog, so in Tundra it waits for it, as Open does.
 
 In Tundra, Tessel runs in tundra-frost 0.6_1 or later. The colours of the
 interface come from the theme of the system, `/etc/tundra/theme` and
-`~/.config/tundra/theme`, and its icons are Nerd Font symbols.
+`~/.config/tundra/theme`.
+
+The icons are those of [Pixelarticons](https://pixelarticons.com), by Gerrit
+Halfmann under the MIT license, and some drawn for Tessel in their style, all
+of them in `icons`: `icons/sources` says which is which, and `tools/icons.py`
+makes them again from the SVGs of Pixelarticons. Each is a toa drawing of 24
+by 24 pixels, painted in the colour of the text, of `tessel.dim` when it does
+nothing and of `tessel.focus` when it is on. A `.toa` or a `.toas` of the same
+name in the `icons` folder of the settings takes its place: `pencil.toa`, made
+in Tessel, for the pencil.
 
 The interface is grey without a tint, so that it does not change how the
 colours of a drawing look. Its greys are `tessel.background`, `tessel.surface`,
@@ -71,8 +80,8 @@ the mouse. Pressure and tilt can be turned off in the settings. On Windows the
 pen goes through Windows Ink, which some tablet drivers leave off.
 
 The window carries the Tundra dark theme and its fonts: Terminus, as in Tundra,
-from 12 to 32 pixels and their multiples, with DejaVu Sans Mono and Symbols
-Nerd Font Mono for what Terminus lacks. A row is half again as tall as the
+from 12 to 32 pixels and their multiples, with DejaVu Sans Mono for what
+Terminus lacks. A row is half again as tall as the
 font. A `theme` file next to the settings lies over that theme. A panel that
 does not fit scrolls with the wheel.
 
@@ -99,7 +108,7 @@ those built in a sibling `../tundra-libtoa` (`TOA_DEV`) and `../tundra-libconf`
 (`CONF_DEV`); its unit tests need the header of wuffs. The portable builds carry everything inside: `make` downloads
 the versions pinned in `deps.mk` with `curl`, checks their SHA-256 and keeps
 them in `build/deps`. `TOA_SRC`, `CONF_SRC`, `WUFFS_SRC`, `DRAW_SRC`,
-`SDL_SRC`, `PIXMAN_SRC`, `FT_SRC`, `ZLIB_SRC`, `DEJAVU_SRC`, `NERD_SRC` and
+`SDL_SRC`, `PIXMAN_SRC`, `FT_SRC`, `ZLIB_SRC`, `DEJAVU_SRC` and
 `TERMINUS_SRC` point to other source trees.
 
 The installer installs Tessel for the user who runs it, without asking for an
@@ -171,7 +180,8 @@ operating it. Tessel does not use the network.
 
 ## License
 
-GPL-3.0-or-later. The portable builds carry, each under its own license:
+GPL-3.0-or-later, but for the icons of Pixelarticons, MIT (`icons/LICENSE`).
+The portable builds carry, each under its own license:
 
 | Component | License |
 |-----------|---------|
@@ -182,7 +192,7 @@ GPL-3.0-or-later. The portable builds carry, each under its own license:
 | wuffs | MIT or Apache-2.0 |
 | DejaVu fonts | Bitstream Vera license, changes in the public domain |
 | Terminus Font | SIL Open Font License 1.1 |
-| Symbols Nerd Font | MIT, and the licenses of the icon sets it gathers |
+| Pixelarticons | MIT |
 
 Portions of this software are copyright © 2026 The FreeType Project
 (https://freetype.org). All rights reserved.

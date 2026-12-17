@@ -8,6 +8,7 @@
 
 #define SEP LAYOUT_SEP
 #define UI_TALL 4096
+#define UI_ICON_W 4
 
 static const int ui_menu_texts[MENU_COUNT] = {
     TEXT_MENU_FILE,  TEXT_MENU_EDIT, TEXT_MENU_VIEW,
@@ -204,14 +205,17 @@ static struct item *ui_button(struct app *a, struct rect r, int act,
 static int ui_button_w(const struct app *a, int act, int style) {
 	int n = ui_cells(ui_tx(a, act_texts[act]));
 
-	return style == BUTTONS_ICONS ? 3 : style == BUTTONS_LABELS ? n + 2 : n + 5;
+	return style == BUTTONS_ICONS    ? UI_ICON_W
+	       : style == BUTTONS_LABELS ? n + 2
+	                                 : n + 6;
 }
 
 static void ui_buttons(struct app *a, struct rect b, int y, const int *acts) {
 	int x = b.x;
 
-	for (int i = 0; acts[i] >= 0 && x + 3 <= b.x + b.w; i++, x += 3)
-		ui_button(a, (struct rect){x, y, 3, 1}, acts[i], BUTTONS_ICONS);
+	for (int i = 0; acts[i] >= 0 && x + UI_ICON_W <= b.x + b.w;
+	     i++, x += UI_ICON_W)
+		ui_button(a, (struct rect){x, y, UI_ICON_W, 1}, acts[i], BUTTONS_ICONS);
 }
 
 static int ui_menu_x(const struct app *a, int menu) {
@@ -426,16 +430,16 @@ static void ui_pcheck(struct app *a, struct rect b, int *y, int prop,
 static void ui_tools(struct app *a, struct rect b) {
 	int x = b.x, y = b.y, g = app_tool_group((int)a->ed.tool);
 
-	for (int i = 0; i < TG_COUNT; i++, x += 3) {
+	for (int i = 0; i < TG_COUNT; i++, x += UI_ICON_W) {
 		struct item *it;
 
-		if (x + 3 > b.x + b.w) {
+		if (x + UI_ICON_W > b.x + b.w) {
 			x = b.x;
 			y++;
 		}
 		if (!ui_row(b, y))
 			return;
-		it = ui_add(a, IT_TOOL, (struct rect){x, y, 3, 1});
+		it = ui_add(a, IT_TOOL, (struct rect){x, y, UI_ICON_W, 1});
 		it->a = i;
 		it->text = ui_group_texts[i];
 		it->flags = IT_ICON | (i == g ? IT_ON : 0);
@@ -520,8 +524,8 @@ static void ui_color(struct app *a, struct rect b) {
 		it->argb = theme_resolve(a->other ? a->other : t, &pal[it->a]);
 	}
 	if (ui_row(b, y))
-		ui_button(a, (struct rect){b.x + 10, y++, 3, 1}, ACT_SWAP_COLORS,
-		          BUTTONS_ICONS);
+		ui_button(a, (struct rect){b.x + 10, y++, UI_ICON_W, 1},
+		          ACT_SWAP_COLORS, BUTTONS_ICONS);
 	ui_slider(a, b, &y, TEXT_COLOR_RED, PROP_RED);
 	ui_slider(a, b, &y, TEXT_COLOR_GREEN, PROP_GREEN);
 	ui_slider(a, b, &y, TEXT_COLOR_BLUE, PROP_BLUE);
@@ -606,14 +610,18 @@ static void ui_layers(struct app *a, struct rect b) {
 
 	for (int l = ui_window(a->ed.layer, d->nlayers, b.h - 1);
 	     l < d->nlayers && y < b.y + b.h - 1; l++, y++) {
-		struct item *it = ui_add(a, IT_EYE, (struct rect){b.x, y, 2, 1});
+		struct item *it =
+		    ui_add(a, IT_EYE, (struct rect){b.x, y, UI_ICON_W, 1});
 
 		it->a = l;
 		it->flags = IT_ICON | (d->layers[l].flags & DOC_HIDDEN ? 0 : IT_ON);
-		it = ui_add(a, IT_LOCK, (struct rect){b.x + 2, y, 2, 1});
+		it =
+		    ui_add(a, IT_LOCK, (struct rect){b.x + UI_ICON_W, y, UI_ICON_W, 1});
 		it->a = l;
 		it->flags = IT_ICON | (d->layers[l].flags & DOC_LOCKED ? IT_ON : 0);
-		it = ui_add(a, IT_LAYER, (struct rect){b.x + 4, y, b.w - 4, 1});
+		it = ui_add(
+		    a, IT_LAYER,
+		    (struct rect){b.x + 2 * UI_ICON_W, y, b.w - 2 * UI_ICON_W, 1});
 		it->a = l;
 		it->str = d->layers[l].name;
 		it->flags = l == a->ed.layer ? IT_ON : 0;

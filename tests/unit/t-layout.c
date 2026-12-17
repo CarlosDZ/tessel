@@ -42,7 +42,7 @@ static void test_place(void) {
 	layout_draw(&l);
 	layout_place(&l, 160, 45, &p);
 	CHECK(is(p.menu, 0, 0, 160, 1) && is(p.bar, 0, 1, 160, 1) &&
-	          is(p.status, 0, 44, 160, 1) && is(p.canvas, 26, 2, 106, 35),
+	          is(p.status, 0, 44, 160, 1) && is(p.canvas, 26, 2, 104, 35),
 	      "menu and command bar on top, the canvas in the middle");
 	CHECK(at(&p, &l, PANEL_TOOLS, 0, 2, 26, 3) &&
 	          at(&p, &l, PANEL_VARIANTS, 0, 5, 26, 6) &&
@@ -50,10 +50,10 @@ static void test_place(void) {
 	          at(&p, &l, PANEL_COLOR, 0, 22, 26, 12) &&
 	          at(&p, &l, PANEL_PALETTE, 0, 34, 26, 10),
 	      "tools, sub tools, property, color and palette on the left");
-	CHECK(at(&p, &l, PANEL_PREVIEW, 132, 2, 28, 12) &&
-	          at(&p, &l, PANEL_LAYERS, 132, 14, 28, 12) &&
-	          at(&p, &l, PANEL_ANIMS, 132, 26, 28, 18) &&
-	          at(&p, &l, PANEL_TIMELINE, 26, 37, 106, 7),
+	CHECK(at(&p, &l, PANEL_PREVIEW, 130, 2, 30, 12) &&
+	          at(&p, &l, PANEL_LAYERS, 130, 14, 30, 12) &&
+	          at(&p, &l, PANEL_ANIMS, 130, 26, 30, 18) &&
+	          at(&p, &l, PANEL_TIMELINE, 26, 37, 104, 7),
 	      "preview, layers and animations on the right, the timeline below");
 	CHECK(is(layout_body(&p, 0), 1, 3, 24, 2),
 	      "a body goes under its tabs, a letter in from each side");

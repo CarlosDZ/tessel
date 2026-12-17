@@ -1,0 +1,33 @@
+size = 24 24
+
+palette {
+	. = clear
+	x = tessel.text d4d4d4
+}
+
+base {
+	row = ........................
+	row = ........................
+	row = ....xxxxxxxxxxxxxxxx....
+	row = ....xxxxxxxxxxxxxxxx....
+	row = ..xxxxxxxxxxxxxxxxxxxx..
+	row = ..xxxxxxxxxxxxxxxxxxxx..
+	row = ..xxxxxxxxxxxxxxxx..xx..
+	row = ..xxxxxxxxxxxxxxxx..xx..
+	row = ..xxxxxxxxxxxxxx....xx..
+	row = ..xxxxxxxxxxxxxx....xx..
+	row = ..xxxxxxxxxxxx......xx..
+	row = ..xxxxxxxxxxxx......xx..
+	row = ..xxxxxxxxxx........xx..
+	row = ..xxxxxxxxxx........xx..
+	row = ..xxxxxxxx..........xx..
+	row = ..xxxxxxxx..........xx..
+	row = ..xxxxxx............xx..
+	row = ..xxxxxx............xx..
+	row = ..xxxx..............xx..
+	row = ..xxxx..............xx..
+	row = ....xxxxxxxxxxxxxxxx....
+	row = ....xxxxxxxxxxxxxxxx....
+	row = ........................
+	row = ........................
+}

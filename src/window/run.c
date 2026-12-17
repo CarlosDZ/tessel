@@ -28,6 +28,7 @@
 #define RUN_MIN_H 320
 #define RUN_TEXT 256
 #define RUN_THEME_MAX (1u << 20)
+#define RUN_ICON_MAX (1u << 20)
 
 enum {
 	RUN_PICK_OPEN,
@@ -39,6 +40,7 @@ enum {
 
 static struct app run_app;
 static struct scene run_scene;
+static struct icons run_icon_set;
 static struct screen run_screen;
 static SDL_Window *run_win;
 static SDL_Renderer *run_ren;
@@ -418,7 +420,7 @@ static int run_ter_fit(int px, int *size) {
 static int run_fonts(struct app *a) {
 	float k = SDL_GetWindowDisplayScale(run_win);
 	int px = (int)lroundf(RUN_FONT_PX * (k > 0 ? k : 1.0f)), t, n = 0;
-	struct tdraw_font_face mono[3], bold[3];
+	struct tdraw_font_face mono[2], bold[2];
 	struct tdraw_font_metrics m;
 	struct tdraw_font *f, *b;
 	const char *err = NULL;
@@ -432,9 +434,6 @@ static int run_fonts(struct app *a) {
 	                                   (size_t)(embed_mono_end - embed_mono)};
 	bold[n++] = (struct tdraw_font_face){embed_bold,
 	                                     (size_t)(embed_bold_end - embed_bold)};
-	mono[n] = bold[n] = (struct tdraw_font_face){
-	    embed_symbols, (size_t)(embed_symbols_end - embed_symbols)};
-	n++;
 	if (!(f = tdraw_font_mem(mono, n, px, &err))) {
 		run_say(a, TEXT_WINDOW_FONT, err ? err : "", NULL);
 		return -1;
@@ -779,6 +778,30 @@ static void run_end(void) {
 	run_base = NULL;
 }
 
+static int run_icons(void) {
+	char dir[APP_PATH], path[APP_PATH + 64];
+
+	if (icons_init(&run_icon_set) < 0)
+		return -1;
+	run_scene.icons = &run_icon_set;
+	if (env_settings_dir(dir, sizeof(dir)) < 0)
+		return 0;
+	for (int i = 0; i < ICON_COUNT; i++)
+		for (int k = 0; k < 2; k++) {
+			char *buf = NULL;
+			size_t len = 0;
+
+			snprintf(path, sizeof(path), "%s%cicons%c%s.%s", dir, ENV_SEP,
+			         ENV_SEP, icon_name(i), k ? "toas" : "toa");
+			if (files_read(path, RUN_ICON_MAX, &buf, &len) != FILES_OK)
+				continue;
+			icons_set(&run_icon_set, i, buf, len);
+			free(buf);
+			break;
+		}
+	return 0;
+}
+
 static int run_start(const char *file) {
 	struct app *a = &run_app;
 	size_t len;
@@ -793,7 +816,7 @@ static int run_start(const char *file) {
 	run_base = run_theme(a);
 	app_theme(a, run_base);
 	scene_init(&run_scene);
-	if (run_window(a) < 0)
+	if (run_icons() < 0 || run_window(a) < 0)
 		goto fail;
 	if (file) {
 		if (run_load(a, file, 1) < 0)

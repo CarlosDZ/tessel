@@ -9,6 +9,7 @@
 #define ENC_POOL 15000
 #define ENC_PART 96000
 #define ENC_BACK (SCENE_LAYERS + 1)
+#define ENC_ICON_COLS 16
 
 struct buf {
 	char *p;
@@ -30,6 +31,9 @@ struct enc {
 	int checker_w, checker_h;
 	uint32_t checker[2];
 	uint32_t ref_serial, trace_serial;
+	const struct icons *icons;
+	int icon_px;
+	uint32_t icon_ink[SCENE_ICON_TONES];
 };
 
 void buf_free(struct buf *b);

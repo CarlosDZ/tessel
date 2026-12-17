@@ -9,6 +9,7 @@
 #include "doc.c"
 #include "export.c"
 #include "gif.c"
+#include "icon-art.c"
 #include "icons.c"
 #include "import.c"
 #include "keys.c"

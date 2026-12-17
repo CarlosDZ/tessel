@@ -45,7 +45,7 @@ static void layout_bar(struct layout *l) {
 void layout_draw(struct layout *l) {
 	memset(l, 0, sizeof(*l));
 	l->left = 26;
-	l->right = 28;
+	l->right = 30;
 	l->bottom = 7;
 	layout_group(l, DOCK_LEFT, 3, PANEL_TOOLS, -1);
 	layout_group(l, DOCK_LEFT, 6, PANEL_VARIANTS, -1);

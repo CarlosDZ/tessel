@@ -121,6 +121,25 @@ static void sc_pill(struct scene *sc, struct rect r, int tone) {
 	sc_round(sc, r, sc_tone(tone), sc_tone(TONE_NONE), sc_radius(sc));
 }
 
+static void sc_icon_at(struct scene *sc, struct rect r, int icon, int tone) {
+	struct sc_shape *s = sc_add(sc, SC_ICON, r);
+
+	s->image = icon;
+	s->fill = sc_tone(tone);
+}
+
+static void sc_icon_in(struct scene *sc, struct rect r, int icon, int tone) {
+	int px = icons_px(r.w < r.h ? r.w : r.h);
+
+	sc_icon_at(
+	    sc, (struct rect){r.x + (r.w - px) / 2, r.y + (r.h - px) / 2, px, px},
+	    icon, tone);
+}
+
+static void sc_icon(struct scene *sc, struct rect cells, int icon, int tone) {
+	sc_icon_in(sc, sc_px(sc, cells), icon, tone);
+}
+
 static void sc_outline(struct scene *sc, struct rect r, struct rect clip,
                        struct sc_color c) {
 	struct rect side[4] = {
@@ -241,6 +260,17 @@ static void sc_on(struct scene *sc, const struct item *it) {
 		        it->flags & IT_ON ? TONE_FOCUS : TONE_RAISED);
 }
 
+static int sc_ink(const struct item *it, int lit) {
+	if (it->flags & IT_OFF)
+		return TONE_DIM;
+	return lit && (it->flags & IT_ON) ? TONE_FOCUS : TONE_TEXT;
+}
+
+static void sc_lit(struct scene *sc, const struct item *it) {
+	if (it->flags & (IT_ON | IT_HOT))
+		sc_pill(sc, sc_px(sc, it->r), TONE_RAISED);
+}
+
 static void sc_hot(struct scene *sc, const struct item *it) {
 	if (it->flags & IT_HOT)
 		sc_pill(sc, sc_px(sc, it->r), TONE_RAISED);
@@ -274,14 +304,19 @@ static void sc_area(struct scene *sc, const struct item *it) {
 }
 
 static void sc_button(struct scene *sc, const struct app *a,
-                      const struct item *it, uint32_t icon) {
-	int x = it->r.x + 1, attr = sc_attr(it);
+                      const struct item *it, int icon) {
+	int x = it->r.x + 1, attr = sc_attr(it), alone = !(it->flags & IT_NAME);
 
-	sc_on(sc, it);
+	if (alone)
+		sc_lit(sc, it);
+	else
+		sc_on(sc, it);
+	if (it->act == ACT_PLAY && (it->flags & IT_ON))
+		icon = ICON_PAUSE;
 	if (it->flags & IT_ICON) {
-		sc_put(sc, it->flags & IT_NAME ? x : it->r.x + (it->r.w - 1) / 2,
-		       it->r.y, icon, attr);
-		x += 2;
+		sc_icon(sc, alone ? it->r : (struct rect){x, it->r.y, 3, 1}, icon,
+		        sc_ink(it, alone));
+		x += 4;
 	}
 	if (it->flags & IT_NAME)
 		sc_text(sc, x, it->r.y, it->r.x + it->r.w - x, sc_tx(a, it->text),
@@ -298,7 +333,7 @@ static void sc_check(struct scene *sc, const struct item *it) {
 	sc_round(sc, r, sc_tone(on ? TONE_FOCUS : TONE_NONE),
 	         sc_tone(on ? TONE_NONE : TONE_DIM), side / 4);
 	if (on)
-		sc_put(sc, it->r.x, it->r.y, ICON_CHECK, 0);
+		sc_icon_in(sc, r, ICON_CHECK, TONE_TEXT);
 }
 
 static void sc_swatch(struct scene *sc, const struct app *a,
@@ -371,8 +406,8 @@ static void sc_anim(struct scene *sc, const struct app *a,
 		return;
 	}
 	if (it->flags & IT_ICON) {
-		sc_put(sc, x, it->r.y, ICON_LOOP, 0);
-		x += 2;
+		sc_icon(sc, (struct rect){x, it->r.y, 3, 1}, ICON_LOOP, TONE_TEXT);
+		x += 4;
 	}
 	snprintf(num, sizeof(num), "%d", it->b);
 	args[0] = num;
@@ -553,7 +588,8 @@ static void sc_item(struct scene *sc, const struct app *a,
 	case IT_WS:
 		sc_hot(sc, it);
 		if (it->flags & IT_ON)
-			sc_put(sc, r.x + 1, r.y, ICON_CHECK, attr);
+			sc_icon(sc, (struct rect){r.x + 1, r.y, 2, 1}, ICON_CHECK,
+			        attr ? TONE_DIM : TONE_TEXT);
 		if (it->kind == IT_WS) {
 			sc_text(sc, r.x + 3, r.y, r.w - 4, it->str, attr);
 			break;
@@ -580,8 +616,8 @@ static void sc_item(struct scene *sc, const struct app *a,
 		sc_button(sc, a, it, icon_act(it->act));
 		break;
 	case IT_TOOL:
-		sc_on(sc, it);
-		sc_put(sc, r.x + (r.w - 1) / 2, r.y, icon_group(it->a), 0);
+		sc_lit(sc, it);
+		sc_icon(sc, r, icon_group(it->a), sc_ink(it, 1));
 		break;
 	case IT_VARIANT:
 		sc_button(sc, a, it, icon_act(it->act));
@@ -607,13 +643,13 @@ static void sc_item(struct scene *sc, const struct app *a,
 		break;
 	case IT_EYE:
 		sc_hot(sc, it);
-		sc_put(sc, r.x, r.y, it->flags & IT_ON ? ICON_EYE : ICON_EYE_OFF,
-		       it->flags & IT_ON ? 0 : SC_DIM);
+		sc_icon(sc, r, it->flags & IT_ON ? ICON_EYE : ICON_EYE_OFF,
+		        it->flags & IT_ON ? TONE_TEXT : TONE_DIM);
 		break;
 	case IT_LOCK:
 		sc_hot(sc, it);
-		sc_put(sc, r.x, r.y, it->flags & IT_ON ? ICON_LOCK : ICON_LOCK_OPEN,
-		       it->flags & IT_ON ? 0 : SC_DIM);
+		sc_icon(sc, r, it->flags & IT_ON ? ICON_LOCK : ICON_LOCK_OPEN,
+		        it->flags & IT_ON ? TONE_TEXT : TONE_DIM);
 		break;
 	case IT_ANIM:
 		sc_anim(sc, a, it);

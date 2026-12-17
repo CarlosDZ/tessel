@@ -27,6 +27,7 @@
 
 static struct app run_app;
 static struct scene run_scene;
+static struct icons run_icon_set;
 static struct enc run_enc;
 static struct input run_in;
 static struct termios run_saved;
@@ -473,6 +474,30 @@ static int run_loop(struct app *a, struct buf *b) {
 	}
 }
 
+static int run_icons(void) {
+	char dir[4096], path[4096 + 64];
+
+	if (icons_init(&run_icon_set) < 0)
+		return -1;
+	run_scene.icons = &run_icon_set;
+	if (env_settings_dir(dir, sizeof(dir)) < 0)
+		return 0;
+	for (int i = 0; i < ICON_COUNT; i++)
+		for (int k = 0; k < 2; k++) {
+			char *buf = NULL;
+			size_t len = 0;
+
+			snprintf(path, sizeof(path), "%s/icons/%s.%s", dir, icon_name(i),
+			         k ? "toas" : "toa");
+			if (run_read(path, &buf, &len) < 0)
+				continue;
+			icons_set(&run_icon_set, i, buf, len);
+			free(buf);
+			break;
+		}
+	return 0;
+}
+
 int out_run(const char *file) {
 	struct app *a = &run_app;
 	struct buf b = {NULL, 0, 0, 0};
@@ -499,12 +524,17 @@ int out_run(const char *file) {
 	}
 	t = run_theme(a);
 	app_theme(a, t);
+	scene_init(&run_scene);
+	if (run_icons() < 0) {
+		app_free(a);
+		free(t);
+		return 1;
+	}
 	if (run_open(a, file) < 0 || run_signals() < 0 || run_raw() < 0) {
 		app_free(a);
 		free(t);
 		return 1;
 	}
-	scene_init(&run_scene);
 	enc_init(&run_enc);
 	input_init(&run_in);
 	run_ask = run_size(a);
