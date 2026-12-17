@@ -1,8 +1,8 @@
 name=tessel
 author=CarlosDZ
-version=0.1_0
-v_date=2026-12-16
+version=0.2_0
+v_date=2026-12-17
 license=GPL-3.0-or-later
-depends=tundra-frost>=0.6_1 tundra-libconf>=0.1_0 tundra-libtoa>=0.4_0
+depends=tundra-frost>=0.7_0 tundra-libconf>=0.1_0 tundra-libtoa>=0.4_0
 description=Pixel art and animation editor for toa drawings
 

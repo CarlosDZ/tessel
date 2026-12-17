@@ -62,15 +62,18 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
       - run: cd dist && sha256sum -- * > SHA256SUMS
-      - run: >-
-          gh release create "$GITHUB_REF_NAME" dist/*
-          --repo "$GITHUB_REPOSITORY" --draft --verify-tag
-          --title "Tessel ${GITHUB_REF_NAME#v}" --generate-notes
+      - run: |
+          v="${GITHUB_REF_NAME#v}"
+          { cat "pkg/notes/$v.md"; echo; sed "s/@VERSION@/$v/g" pkg/notes/files.md; } > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Tessel $v" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
 

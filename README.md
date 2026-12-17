@@ -5,6 +5,10 @@ Tundra OS. On Tundra it draws in the terminal tundra-frost; on Windows and on
 other Linux systems it opens its own window. Its design is in ADR-056 of
 [Tundra-OS](https://github.com/CarlosDZ/Tundra-OS).
 
+![A night drawing in the Draw workspace](docs/tessel.png)
+
+![The same drawing in the Animate workspace](docs/tessel-animate.png)
+
 ## Usage
 
 ```
@@ -53,7 +57,7 @@ The `.toap` keeps only the path of each image; a path without a folder is read
 next to the drawing. Images above 2048 pixels a side are shown smaller. Adding
 one needs the file dialog, so in Tundra it waits for it, as Open does.
 
-In Tundra, Tessel runs in tundra-frost 0.6_1 or later. The colours of the
+In Tundra, Tessel runs in tundra-frost 0.7 or later. The colours of the
 interface come from the theme of the system, `/etc/tundra/theme` and
 `~/.config/tundra/theme`.
 
@@ -78,8 +82,7 @@ Under what is transparent goes a checker, or, from the View menu, the
 `background` of the theme or the first color as it is when chosen; the
 preview is always on the `background`. From a zoom of 8 a grid parts the
 pixels, unless it is turned off in View. Over the canvas the pointer is a cross
-and the brush is outlined where it would paint; in Tundra the cross needs
-tundra-frost 0.7.
+and the brush is outlined where it would paint.
 
 In the window, the tip of a pen paints with the first colour and its eraser
 end erases while it touches; its buttons act as the right and middle buttons of
@@ -142,7 +145,9 @@ them.
 
 Every push to `main` builds the tar.gz, the zip and the installer in GitHub
 Actions, the Linux one against glibc 2.28, and keeps them for 14 days. A tag
-`v<version>` leaves them in a draft release, with their `SHA256SUMS`. Once the
+`v<version>` leaves them in a draft release, with their `SHA256SUMS`, the notes
+of `pkg/notes/<version>.md`, written by hand, and the table of
+`pkg/notes/files.md`. Once the
 release is out, `pkg/winget/manifest.sh <version> <installer> <folder>` writes
 the winget manifests of its installer, for a pull request to
 microsoft/winget-pkgs.
