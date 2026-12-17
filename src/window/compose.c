@@ -246,13 +246,14 @@ static void comp_shape(const struct comp *p, struct tdraw_canvas *c,
 	if (s->fill.tone != TONE_NONE) {
 		struct tdraw_pen pen = {comp_color(p, s->fill), 0, 1};
 
-		tdraw_rect(c, x, y, w, h, 0, &pen);
+		tdraw_rect(c, x, y, w, h, (float)s->radius, &pen);
 	}
 	if (s->line.tone != TONE_NONE && s->line_px > 0) {
 		float lw = (float)s->line_px, half = lw / 2.0f;
+		float rad = (float)s->radius > half ? (float)s->radius - half : 0.0f;
 		struct tdraw_pen pen = {comp_color(p, s->line), lw, 1};
 
-		tdraw_rect(c, x + half, y + half, w - lw, h - lw, 0, &pen);
+		tdraw_rect(c, x + half, y + half, w - lw, h - lw, rad, &pen);
 	}
 }
 

@@ -92,7 +92,7 @@ enum menu {
 	MENU_COUNT
 };
 
-enum pev_kind { PEV_DOWN, PEV_MOVE, PEV_UP, PEV_WHEEL };
+enum pev_kind { PEV_DOWN, PEV_MOVE, PEV_UP, PEV_WHEEL, PEV_LEAVE };
 
 struct pev {
 	int kind;
@@ -238,6 +238,7 @@ struct app {
 	struct key cap[KEYS_SEQ];
 
 	int drag, drag_a, drag_b, px, py;
+	int hover, hx, hy;
 	int forced;
 	struct drop drop;
 

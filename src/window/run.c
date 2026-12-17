@@ -591,6 +591,9 @@ static void run_event(struct app *a, const SDL_Event *e) {
 	case SDL_EVENT_WINDOW_EXPOSED:
 		screen_stale(&run_screen);
 		break;
+	case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+		run_pointer(a, PEV_LEAVE, 0, 0, -1, 0);
+		break;
 	case SDL_EVENT_KEY_DOWN:
 		run_key(a, &e->key);
 		break;

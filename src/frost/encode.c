@@ -174,6 +174,10 @@ static void enc_shape(struct buf *b, const struct scene *sc,
 	}
 	buf_str(b, "; rect");
 	buf_rect(b, sc, s->r);
+	if (s->radius > 0) {
+		buf_str(b, " radius");
+		buf_num(b, enc_unit(s->radius, sc->cw));
+	}
 	if (s->fill.tone != TONE_NONE) {
 		buf_str(b, " fill");
 		buf_color(b, sc, s->fill);
@@ -229,7 +233,7 @@ void enc_free(struct enc *e) {
 void enc_reset(struct enc *e) { e->fresh = 1; }
 
 void enc_start(struct buf *b) {
-	buf_str(b, "\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[?1002h\x1b[?1006h"
+	buf_str(b, "\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[?1003h\x1b[?1006h"
 	           "\x1b[?1016h\x1b[?2004h\x1b[>1u\x1b[0m\x1b[2J");
 }
 
@@ -241,7 +245,7 @@ void enc_stop(struct buf *b) {
 	            "image %d drop" ST APC "image %d drop" ST APC
 	            "image %d drop" ST APC "clear" ST,
 	        SCENE_CANVAS, SCENE_PREVIEW, SCENE_CHECKER, SCENE_REF, SCENE_TRACE);
-	buf_str(b, "\x1b[<u\x1b[?2004l\x1b[?1016l\x1b[?1006l\x1b[?1002l"
+	buf_str(b, "\x1b[<u\x1b[?2004l\x1b[?1016l\x1b[?1006l\x1b[?1003l"
 	           "\x1b[?7h\x1b[0m\x1b[?25h\x1b[?1049l");
 }
 

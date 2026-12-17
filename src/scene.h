@@ -47,7 +47,7 @@ struct sc_shape {
 	int kind;
 	struct rect r;
 	struct sc_color fill, line;
-	int line_px;
+	int line_px, radius;
 	int image, scale, ix, iy, fade;
 };
 

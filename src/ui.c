@@ -759,6 +759,42 @@ static void ui_panel(struct app *a, int panel, struct rect b) {
 	}
 }
 
+static void ui_hot(struct app *a) {
+	int i = a->nit - 1, x, y;
+
+	if (!a->hover || a->drag != DRAG_NONE || a->cw < 1 || a->ch < 1)
+		return;
+	x = a->hx / a->cw;
+	y = a->hy / a->ch;
+	while (i >= 0 && !ui_in(a->it[i].r, x, y))
+		i--;
+	if (i < 0 || (a->dlg != DLG_NONE && i <= a->idlg))
+		return;
+	switch (a->it[i].kind) {
+	case IT_MENU:
+	case IT_TAB:
+	case IT_PAGE:
+	case IT_LAYER:
+	case IT_RAMP:
+	case IT_WSROW:
+	case IT_ENTRY:
+	case IT_WS:
+	case IT_BUTTON:
+	case IT_TOOL:
+	case IT_VARIANT:
+	case IT_CHOICE:
+	case IT_CHECK:
+	case IT_EYE:
+	case IT_LOCK:
+	case IT_ANIM:
+	case IT_FRAME:
+	case IT_KEYROW:
+	case IT_CMD:
+		a->it[i].flags |= IT_HOT;
+		break;
+	}
+}
+
 static void ui_scroll(struct app *a, int panel, struct rect b, int first) {
 	int bottom = b.y + b.h, k = first, *s = &a->pscroll[panel];
 
@@ -1256,6 +1292,7 @@ void ui_build(struct app *a) {
 		ui_popup(a);
 	if (a->dlg != DLG_NONE)
 		ui_dialog(a);
+	ui_hot(a);
 }
 
 const struct item *ui_hit(const struct app *a, int x, int y) {
@@ -1601,6 +1638,11 @@ int app_pointer(struct app *a, const struct pev *ev) {
 
 	if (!a->doc || a->cols < 1)
 		return -2;
+	a->hover = ev->kind != PEV_LEAVE;
+	if (!a->hover)
+		return 0;
+	a->hx = ev->x;
+	a->hy = ev->y;
 	cx = ev->x / a->cw;
 	cy = ev->y / a->ch;
 	ui_build(a);

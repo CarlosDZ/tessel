@@ -95,6 +95,32 @@ static void sc_box(struct scene *sc, struct rect r, struct sc_color fill,
 	s->line_px = px;
 }
 
+static int sc_radius(const struct scene *sc) {
+	return sc->ch / 4 > 2 ? sc->ch / 4 : 2;
+}
+
+static int sc_gap(const struct scene *sc) {
+	return sc->ch / 12 > 1 ? sc->ch / 12 : 1;
+}
+
+static void sc_round(struct scene *sc, struct rect r, struct sc_color fill,
+                     struct sc_color line, int radius) {
+	struct sc_shape *s = sc_add(sc, SC_RECT, r);
+
+	s->fill = fill;
+	s->line = line;
+	s->line_px = line.tone != TONE_NONE;
+	s->radius = radius;
+}
+
+static void sc_pill(struct scene *sc, struct rect r, int tone) {
+	int g = sc_gap(sc);
+
+	if (r.w > 2 && r.h > 2 * g + 2)
+		r = (struct rect){r.x + 1, r.y + g, r.w - 2, r.h - 2 * g};
+	sc_round(sc, r, sc_tone(tone), sc_tone(TONE_NONE), sc_radius(sc));
+}
+
 static void sc_outline(struct scene *sc, struct rect r, struct rect clip,
                        struct sc_color c) {
 	struct rect side[4] = {
@@ -210,8 +236,14 @@ static int sc_attr(const struct item *it) {
 }
 
 static void sc_on(struct scene *sc, const struct item *it) {
-	if (it->flags & IT_ON)
-		sc_fill(sc, sc_px(sc, it->r), sc_tone(TONE_FOCUS));
+	if (it->flags & (IT_ON | IT_HOT))
+		sc_pill(sc, sc_px(sc, it->r),
+		        it->flags & IT_ON ? TONE_FOCUS : TONE_RAISED);
+}
+
+static void sc_hot(struct scene *sc, const struct item *it) {
+	if (it->flags & IT_HOT)
+		sc_pill(sc, sc_px(sc, it->r), TONE_RAISED);
 }
 
 static void sc_area(struct scene *sc, const struct item *it) {
@@ -220,11 +252,17 @@ static void sc_area(struct scene *sc, const struct item *it) {
 	sc_blank(sc, it->r);
 	switch (it->a) {
 	case AREA_PANEL:
-		sc_box(sc, r, sc_tone(TONE_SURFACE), sc_tone(TONE_BORDER), 1);
+		sc_fill(sc, r, sc_tone(TONE_BACKGROUND));
+		sc_round(sc, sc_inset(r, sc_gap(sc)), sc_tone(TONE_SURFACE),
+		         sc_tone(TONE_BORDER), sc_radius(sc));
 		break;
 	case AREA_POPUP:
+		sc_round(sc, r, sc_tone(TONE_SURFACE), sc_tone(TONE_BORDER),
+		         sc_radius(sc));
+		break;
 	case AREA_DIALOG:
-		sc_box(sc, r, sc_tone(TONE_SURFACE), sc_tone(TONE_FOCUS), 1);
+		sc_round(sc, r, sc_tone(TONE_SURFACE), sc_tone(TONE_FOCUS),
+		         sc_radius(sc));
 		break;
 	case AREA_BANNER:
 		sc_fill(sc, r, sc_tone(TONE_ACCENT));
@@ -250,6 +288,19 @@ static void sc_button(struct scene *sc, const struct app *a,
 		        attr);
 }
 
+static void sc_check(struct scene *sc, const struct item *it) {
+	struct rect r = sc_px(sc, it->r);
+	int side =
+	    sc->ch * 5 / 8 < 2 * sc->cw - 4 ? sc->ch * 5 / 8 : 2 * sc->cw - 4;
+	int on = it->flags & IT_ON;
+
+	r = (struct rect){r.x + 1, r.y + (r.h - side) / 2, side, side};
+	sc_round(sc, r, sc_tone(on ? TONE_FOCUS : TONE_NONE),
+	         sc_tone(on ? TONE_NONE : TONE_DIM), side / 4);
+	if (on)
+		sc_put(sc, it->r.x, it->r.y, ICON_CHECK, 0);
+}
+
 static void sc_swatch(struct scene *sc, const struct app *a,
                       const struct item *it) {
 	struct rect r = sc_inset(sc_px(sc, it->r), 1);
@@ -263,20 +314,27 @@ static void sc_swatch(struct scene *sc, const struct app *a,
 		line = sc_tone(cur ? TONE_TEXT : TONE_DIM);
 	sc_box(sc, r, sc_argb(it->argb), line,
 	       cur || alt || (it->flags & IT_ON) ? 2 : (it->argb >> 24) < 255);
+	sc->s[sc->ns - 1].radius = sc->ch / 8;
 }
 
 static void sc_slider(struct scene *sc, const struct app *a,
                       const struct item *it) {
 	struct rect r = sc_px(sc, it->r);
-	int lo, hi, t = sc->ch / 6 < 2 ? 2 : sc->ch / 6;
-	int w = r.w - sc->cw, filled;
+	int lo, hi, t = sc->ch / 6 < 2 ? 2 : sc->ch / 6, k = sc->ch / 2;
+	int n = sc_len(it->str), w = r.w - ((n > 3 ? n : 3) + 1) * sc->cw;
+	int filled, ty = r.y + (r.h - t) / 2;
 
+	if (w < k)
+		w = r.w > k ? r.w - k : r.w;
 	app_prop_range(a, it->a, &lo, &hi);
-	filled = hi > lo ? (int)((long)w * (it->b - lo) / (hi - lo)) : 0;
-	sc_fill(sc, (struct rect){r.x, r.y + (r.h - t) / 2, w, t},
-	        sc_tone(TONE_BORDER));
-	sc_fill(sc, (struct rect){r.x, r.y + (r.h - t) / 2, filled, t},
-	        sc_tone(TONE_ACCENT));
+	filled = hi > lo ? (int)((long)(w - k) * (it->b - lo) / (hi - lo)) : 0;
+	filled = filled < 0 ? 0 : filled;
+	sc_round(sc, (struct rect){r.x, ty, w, t}, sc_tone(TONE_BORDER),
+	         sc_tone(TONE_NONE), t / 2);
+	sc_round(sc, (struct rect){r.x, ty, filled + k / 2, t},
+	         sc_tone(TONE_ACCENT), sc_tone(TONE_NONE), t / 2);
+	sc_round(sc, (struct rect){r.x + filled, r.y + (r.h - k) / 2, k, k},
+	         sc_tone(TONE_TEXT), sc_tone(TONE_NONE), k / 2);
 	sc_right(sc, it->r, it->str, 0);
 }
 
@@ -286,11 +344,12 @@ static void sc_frame(struct scene *sc, const struct app *a,
 	const char *args[1];
 	char num[16];
 
-	if (it->flags & IT_ON)
-		sc_fill(sc, sc_inset(sc_px(sc, it->r), 1), sc_tone(TONE_FOCUS));
-	else
-		sc_box(sc, sc_inset(sc_px(sc, it->r), 1), sc_tone(TONE_NONE),
-		       sc_tone(TONE_BORDER), 1);
+	sc_round(sc, sc_inset(sc_px(sc, it->r), sc_gap(sc)),
+	         sc_tone(it->flags & IT_ON    ? TONE_FOCUS
+	                 : it->flags & IT_HOT ? TONE_RAISED
+	                                      : TONE_NONE),
+	         sc_tone(it->flags & IT_ON ? TONE_NONE : TONE_BORDER),
+	         sc_radius(sc));
 	sc_text(sc, it->r.x + 1, it->r.y, it->r.w - 2, it->str, 0);
 	if (it->r.h < 2)
 		return;
@@ -327,8 +386,8 @@ static void sc_field(struct scene *sc, const struct item *it) {
 	struct rect r = sc_px(sc, it->r);
 	int on = it->flags & IT_ON, w = it->r.w - 2, n = sc_len(it->str);
 
-	sc_box(sc, r, sc_tone(TONE_BACKGROUND),
-	       sc_tone(on ? TONE_FOCUS : TONE_BORDER), 1);
+	sc_round(sc, r, sc_tone(TONE_BACKGROUND),
+	         sc_tone(on ? TONE_FOCUS : TONE_BORDER), sc_radius(sc));
 	sc_tail(sc, it->r.x + 1, it->r.y, w, it->str, 0);
 	if (on)
 		sc_fill(sc,
@@ -492,6 +551,7 @@ static void sc_item(struct scene *sc, const struct app *a,
 		break;
 	case IT_ENTRY:
 	case IT_WS:
+		sc_hot(sc, it);
 		if (it->flags & IT_ON)
 			sc_put(sc, r.x + 1, r.y, ICON_CHECK, attr);
 		if (it->kind == IT_WS) {
@@ -534,22 +594,24 @@ static void sc_item(struct scene *sc, const struct app *a,
 		sc_center(sc, r, sc_name(a, it), attr);
 		break;
 	case IT_CHECK:
-		sc_put(sc, r.x, r.y, it->flags & IT_ON ? ICON_BOX_ON : ICON_BOX_OFF,
-		       attr);
+		sc_hot(sc, it);
+		sc_check(sc, it);
 		sc_text(sc, r.x + 2, r.y, r.w - 2, sc_tx(a, it->text), attr);
 		break;
 	case IT_SWATCH:
 		sc_swatch(sc, a, it);
 		break;
 	case IT_THEME:
-		sc_box(sc, sc_inset(sc_px(sc, r), 1), sc_argb(it->argb),
-		       sc_tone(TONE_BORDER), 1);
+		sc_round(sc, sc_inset(sc_px(sc, r), 1), sc_argb(it->argb),
+		         sc_tone(TONE_BORDER), sc->ch / 8);
 		break;
 	case IT_EYE:
+		sc_hot(sc, it);
 		sc_put(sc, r.x, r.y, it->flags & IT_ON ? ICON_EYE : ICON_EYE_OFF,
 		       it->flags & IT_ON ? 0 : SC_DIM);
 		break;
 	case IT_LOCK:
+		sc_hot(sc, it);
 		sc_put(sc, r.x, r.y, it->flags & IT_ON ? ICON_LOCK : ICON_LOCK_OPEN,
 		       it->flags & IT_ON ? 0 : SC_DIM);
 		break;
@@ -582,12 +644,14 @@ static void sc_item(struct scene *sc, const struct app *a,
 		        it->flags & IT_ON ? SC_BOLD : SC_DIM);
 		break;
 	case IT_CMD:
-		sc_box(sc, sc_inset(sc_px(sc, r), 1), sc_tone(TONE_BACKGROUND),
-		       sc_tone(TONE_BORDER), 1);
+		sc_round(sc, sc_inset(sc_px(sc, r), 1),
+		         sc_tone(it->flags & IT_HOT ? TONE_RAISED : TONE_BACKGROUND),
+		         sc_tone(TONE_BORDER), sc_radius(sc));
 		sc_center(sc, r, sc_tx(a, it->text), 0);
 		break;
 	case IT_DROP:
 		sc_box(sc, sc_px(sc, r), sc_tone(TONE_NONE), sc_tone(TONE_ACCENT), 2);
+		sc->s[sc->ns - 1].radius = sc_radius(sc);
 		break;
 	}
 }

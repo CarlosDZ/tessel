@@ -684,6 +684,35 @@ static void test_small(void) {
 	CHECK(1, "and every cell of it can be clicked");
 }
 
+static int hot_count(void) {
+	int n = 0;
+
+	for (int i = 0; i < a.nit; i++)
+		n += (a.it[i].flags & IT_HOT) != 0;
+	return n;
+}
+
+static void test_hover(void) {
+	const struct item *it;
+	int x, y;
+
+	fresh();
+	it = find(IT_BUTTON, ACT_UNDO, ANY);
+	x = cell_x(it);
+	y = cell_y(it);
+	send(PEV_MOVE, x, y, -1, 0);
+	it = find(IT_BUTTON, ACT_UNDO, ANY);
+	CHECK(it && (it->flags & IT_HOT) && hot_count() == 1,
+	      "the button under the pointer is lit, and only it");
+	send(PEV_MOVE, doc_px(4), doc_py(4), -1, 0);
+	ui_build(&a);
+	CHECK(!hot_count(), "the canvas lights nothing");
+	send(PEV_MOVE, x, y, -1, 0);
+	send(PEV_LEAVE, 0, 0, -1, 0);
+	ui_build(&a);
+	CHECK(!hot_count(), "nothing is lit once the pointer leaves");
+}
+
 static void test_scroll(void) {
 	const struct item *it;
 	struct rect body;
@@ -1109,6 +1138,7 @@ int main(void) {
 	test_sweep();
 	test_small();
 	test_scroll();
+	test_hover();
 	test_no_dialog();
 	test_export();
 	test_import();

@@ -183,7 +183,8 @@ static int layer_exact(int l, int *pool) {
 				if (tok[t][0] == '#')
 					*pool += (int)strlen(tok[t]);
 				else if (strcmp(tok[t], "fill") && strcmp(tok[t], "line") &&
-				         strcmp(tok[t], "scale") && strcmp(tok[t], "at") &&
+				         strcmp(tok[t], "radius") && strcmp(tok[t], "scale") &&
+				         strcmp(tok[t], "at") &&
 				         (tok[t][0] < '0' || tok[t][0] > '9') &&
 				         tok[t][0] != '-')
 					*pool += (int)strlen(tok[t]);
@@ -415,6 +416,11 @@ static void test_restack(void) {
 	                    "\xf3\xb0\x88\x88") &&
 	          has("\x1b[2;2H\x1b[0m\x1b[1m\x1b[38;2;0;0;0m\xf3\xb0\x88\x88"),
 	      "one cell, bold, in its colour, in utf-8");
+	m.s[0].radius = m.cw;
+	b.n = 0;
+	enc_frame(&x, &m, NULL, NULL, &b);
+	CHECK(count_apc("layer 1 ") == 1 && has(" radius 1 fill #"),
+	      "a rounded corner goes in cells");
 	enc_free(&x);
 	free(m.cell);
 }
