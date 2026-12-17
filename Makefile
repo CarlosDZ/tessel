@@ -326,7 +326,8 @@ dist-linux: $(TARGET) $(WUFFS_LICENSE) LICENSE pkg/licenses.txt $(LINUX_FILES)
 		-czf $(BUILD)/$(LINUX_DIST).tar.gz $(LINUX_DIST)
 
 dist-windows: $(TARGET) $(WUFFS_LICENSE) LICENSE pkg/licenses.txt \
-		pkg/windows/tessel.nsi pkg/windows/tessel.ico
+		pkg/windows/tessel.nsi pkg/windows/tessel.ico \
+		pkg/windows/header.bmp pkg/windows/side.bmp
 	rm -rf $(STAGE) $(BUILD)/$(DIST).zip $(BUILD)/$(DIST)-setup.exe
 	$(call licenses,$(STAGE))
 	cp $(TARGET) $(STAGE)/tessel.exe

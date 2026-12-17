@@ -3,6 +3,7 @@
   <mime-type type="application/x-tessel-project">
     <comment>Tessel project</comment>
     <comment xml:lang="es">Proyecto de Tessel</comment>
+    <icon name="tessel"/>
     <generic-icon name="image-x-generic"/>
     <glob pattern="*.toap"/>
     <magic priority="50">
@@ -12,6 +13,7 @@
   <mime-type type="image/x-toa">
     <comment>toa drawing</comment>
     <comment xml:lang="es">Dibujo toa</comment>
+    <icon name="tessel"/>
     <generic-icon name="image-x-generic"/>
     <glob pattern="*.toa"/>
   </mime-type>

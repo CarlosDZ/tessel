@@ -129,6 +129,12 @@ user in `~/.local`: the program in `~/.local/bin`, and the menu entry, the
 icon and the file types in `~/.local/share`, so `.toap` and `.toa` files open
 in Tessel; `install.sh -u` takes it away. The settings stay.
 
+The icon of Tessel is for now a stand-in, a checker of magenta and black.
+`python3 tools/images.py TERMINUS_DIR [ICON.png]` makes from a square PNG, or
+from that checker, `pkg/windows/tessel.ico`, `pkg/linux/tessel.png` and the
+images of the installer, with the name in Terminus from the BDF files of
+`TERMINUS_DIR`.
+
 SDL3 is built with CMake, so the portable builds need `cmake` and a C++
 compiler, and the Linux one the headers of X11, Wayland, xkbcommon, EGL and
 D-Bus; SDL3 loads those libraries when the window opens, if the system has
