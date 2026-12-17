@@ -9,6 +9,7 @@
 #define SETTINGS_WS_MAX 16
 
 enum buttons { BUTTONS_ICONS, BUTTONS_LABELS, BUTTONS_BOTH };
+enum under { UNDER_CHECKER, UNDER_TUNDRA, UNDER_COLOR };
 
 enum settings_err {
 	SETTINGS_SYNTAX = 1,
@@ -26,6 +27,8 @@ struct settings {
 	int lang;
 	int pressure_size, pressure_density, tilt;
 	int buttons;
+	int grid, under;
+	uint32_t under_argb;
 	int nws, ws;
 	struct workspace w[SETTINGS_WS_MAX];
 	struct keymap keys;

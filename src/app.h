@@ -219,7 +219,6 @@ struct app {
 	struct place place;
 	int edit;
 	int zoom, ox, oy, fit;
-	int grid;
 	int lo, hi;
 	int frame_colors;
 	int playing;

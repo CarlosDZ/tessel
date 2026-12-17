@@ -36,6 +36,7 @@ enum tone {
 	TONE_FOCUS,
 	TONE_ACCENT,
 	TONE_ALERT,
+	TONE_GRID,
 	TONE_ARGB
 };
 
@@ -78,7 +79,7 @@ struct scene {
 	int trace_w, trace_h;
 	uint32_t trace_serial;
 	int checker_w, checker_h;
-	uint32_t checker[2];
+	uint32_t checker[2], stage;
 	uint32_t tone[TONE_ARGB];
 	const struct icons *icons;
 };

@@ -191,7 +191,7 @@ static int st_anim(void) {
 
 static int st_keys(void) { return a.dlg == DLG_KEYS; }
 
-static int st_grid(void) { return a.grid == 1 && a.menu < 0; }
+static int st_grid(void) { return !a.set.grid && a.menu < 0; }
 
 static int st_disabled(void) { return a.doc->hist.pos == 0; }
 
@@ -706,7 +706,9 @@ static void test_hover(void) {
 	      "the button under the pointer is lit, and only it");
 	send(PEV_MOVE, doc_px(4), doc_py(4), -1, 0);
 	ui_build(&a);
-	CHECK(!hot_count(), "the canvas lights nothing");
+	it = find(IT_CANVAS, ANY, ANY);
+	CHECK(it && (it->flags & IT_HOT) && hot_count() == 1,
+	      "over the canvas it is the canvas, to outline the brush");
 	send(PEV_MOVE, x, y, -1, 0);
 	send(PEV_LEAVE, 0, 0, -1, 0);
 	ui_build(&a);

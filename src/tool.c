@@ -45,6 +45,14 @@ static int tool_freehand(enum tool t) {
 	       t == TOOL_SHADE;
 }
 
+int tool_tip(const struct ed *e, uint8_t *tip, int *ox, int *oy) {
+	int brushed = tool_freehand(e->tool) || e->tool == TOOL_LINE ||
+	              e->tool == TOOL_RECT || e->tool == TOOL_ELLIPSE;
+
+	return paint_tip(e->brush, brushed ? e->size : 1, tool_sine(e->angle + 90),
+	                 -tool_sine(e->angle), tip, ox, oy);
+}
+
 static void tool_pen(struct ed *e, const struct ev *ev) {
 	int p = ev->pressure < 0              ? 0
 	        : ev->pressure > PRESSURE_MAX ? PRESSURE_MAX

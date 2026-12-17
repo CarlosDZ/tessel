@@ -22,9 +22,21 @@ static const int ui_menu_edit[] = {
     ACT_PASTE, ACT_CLEAR,    SEP,        ACT_SELECT_ALL, ACT_SELECT_NONE,
     SEP,       ACT_FLIP_H,   ACT_FLIP_V, ACT_ROTATE_CW,  ACT_ROTATE_CCW,
     SEP,       ACT_SETTINGS, -1};
-static const int ui_menu_view[] = {
-    ACT_ZOOM_IN,   ACT_ZOOM_OUT, ACT_ZOOM_FIT,   ACT_ZOOM_ONE,   SEP, ACT_GRID,
-    ACT_TILE_MODE, SEP,          ACT_THEME_VIEW, ACT_THEME_BACK, -1};
+static const int ui_menu_view[] = {ACT_ZOOM_IN,
+                                   ACT_ZOOM_OUT,
+                                   ACT_ZOOM_FIT,
+                                   ACT_ZOOM_ONE,
+                                   SEP,
+                                   ACT_GRID,
+                                   ACT_TILE_MODE,
+                                   SEP,
+                                   ACT_UNDER_CHECKER,
+                                   ACT_UNDER_TUNDRA,
+                                   ACT_UNDER_COLOR,
+                                   SEP,
+                                   ACT_THEME_VIEW,
+                                   ACT_THEME_BACK,
+                                   -1};
 static const int ui_menu_layer[] = {
     ACT_LAYER_NEW,  ACT_LAYER_DUP,  ACT_LAYER_DEL,    SEP,
     ACT_LAYER_UP,   ACT_LAYER_DOWN, ACT_LAYER_MERGE,  SEP,
@@ -798,6 +810,7 @@ static void ui_hot(struct app *a) {
 	case IT_FRAME:
 	case IT_KEYROW:
 	case IT_CMD:
+	case IT_CANVAS:
 		a->it[i].flags |= IT_HOT;
 		break;
 	}

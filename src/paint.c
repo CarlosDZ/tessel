@@ -201,8 +201,9 @@ static int paint_div(int a, int b) {
 	return a >= 0 ? (2 * a + b) / (2 * b) : -((-2 * a + b) / (2 * b));
 }
 
-static int paint_nib(struct ed *e, int x, int y, int v, int n) {
-	int vx = e->nib_x, vy = e->nib_y, m = n - 1, o = m / 2, ex, ey, x0, y0;
+static void paint_nib(int vx, int vy, int n, uint8_t *tip, int *ox, int *oy) {
+	int m = n - 1, o = m / 2, ex, ey, x, y;
+	int dx, dy, sx, sy, err;
 
 	if (abs(vx) >= abs(vy)) {
 		ex = vx < 0 ? -m : m;
@@ -211,26 +212,62 @@ static int paint_nib(struct ed *e, int x, int y, int v, int n) {
 		ey = vy < 0 ? -m : m;
 		ex = paint_div(m * vx, abs(vy));
 	}
-	x0 = x - paint_div(ex * o, m);
-	y0 = y - paint_div(ey * o, m);
-	return paint_walk(e, x0, y0, x0 + ex, y0 + ey, v, 0, paint_point);
+	x = -paint_div(ex * o, m);
+	y = -paint_div(ey * o, m);
+	*ox = -(ex < 0 ? x + ex : x);
+	*oy = -(ey < 0 ? y + ey : y);
+	x += *ox;
+	y += *oy;
+	dx = abs(ex);
+	dy = -abs(ey);
+	sx = ex > 0 ? 1 : -1;
+	sy = ey > 0 ? 1 : -1;
+	err = dx + dy;
+	for (int k = 0; k <= dx - dy; k++) {
+		int e2 = 2 * err;
+
+		tip[y * n + x] = 1;
+		if (x == (ex < 0 ? 0 : dx) && y == (ey < 0 ? 0 : -dy))
+			break;
+		if (e2 >= dy) {
+			err += dy;
+			x += sx;
+		}
+		if (e2 <= dx) {
+			err += dx;
+			y += sy;
+		}
+	}
 }
 
-int paint_stamp(struct ed *e, int x, int y, int v) {
-	int n = e->dab < 1 ? 1 : e->dab, o = (n - 1) / 2;
-
-	if (e->brush == BRUSH_FLAT && n > 1)
-		return paint_nib(e, x, y, v, n);
+int paint_tip(enum brush brush, int n, int vx, int vy, uint8_t *tip, int *ox,
+              int *oy) {
+	n = n < 1 ? 1 : n > BRUSH_MAX ? BRUSH_MAX : n;
+	memset(tip, 0, (size_t)n * (size_t)n);
+	*ox = *oy = (n - 1) / 2;
+	if (brush == BRUSH_FLAT && n > 1 && (vx || vy)) {
+		paint_nib(vx, vy, n, tip, ox, oy);
+		return n;
+	}
 	for (int j = 0; j < n; j++)
 		for (int i = 0; i < n; i++) {
 			int dx = 2 * i - (n - 1), dy = 2 * j - (n - 1);
 
-			if (e->brush == BRUSH_ROUND && n > 2 &&
-			    dx * dx + dy * dy >= n * n - 1)
-				continue;
-			if (paint_point(e, x - o + i, y - o + j, v) < 0)
-				return -1;
+			tip[j * n + i] = !(brush == BRUSH_ROUND && n > 2 &&
+			                   dx * dx + dy * dy >= n * n - 1);
 		}
+	return n;
+}
+
+int paint_stamp(struct ed *e, int x, int y, int v) {
+	uint8_t tip[BRUSH_MAX * BRUSH_MAX];
+	int ox, oy,
+	    n = paint_tip(e->brush, e->dab, e->nib_x, e->nib_y, tip, &ox, &oy);
+
+	for (int j = 0; j < n; j++)
+		for (int i = 0; i < n; i++)
+			if (tip[j * n + i] && paint_point(e, x - ox + i, y - oy + j, v) < 0)
+				return -1;
 	return 0;
 }
 

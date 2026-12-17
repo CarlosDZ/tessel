@@ -18,6 +18,7 @@ static const struct {
     [TONE_FOCUS] = {"tessel.focus", "focus", 0xff5c96ffu},
     [TONE_ACCENT] = {"tessel.accent", "accent", 0xff66dc5cu},
     [TONE_ALERT] = {"tessel.alert", "alert", 0xffff1712u},
+    [TONE_GRID] = {"tessel.grid", NULL, 0xff5e5e5eu},
 };
 
 void scene_tones(const struct theme *t, uint32_t *tone) {
@@ -462,6 +463,58 @@ static void sc_checker(struct scene *sc, struct rect r) {
 	s->iy = r.y;
 }
 
+static int sc_floor(int v, int d) {
+	return v >= 0 ? v / d : -((-v + d - 1) / d);
+}
+
+static int sc_tip_on(const uint8_t *tip, int n, int i, int j) {
+	return i >= 0 && j >= 0 && i < n && j < n && tip[j * n + i];
+}
+
+static void sc_tip(struct scene *sc, const struct app *a, struct rect box,
+                   int ox, int oy) {
+	static uint8_t tip[BRUSH_MAX * BRUSH_MAX];
+	int tx, ty, n = tool_tip(&a->ed, tip, &tx, &ty), z = a->zoom;
+	int px = sc_floor(a->hx - ox, z) - tx, py = sc_floor(a->hy - oy, z) - ty;
+	struct sc_color c = sc_tone(TONE_TEXT);
+
+	sc_layer(sc);
+	for (int j = 0; j <= n; j++)
+		for (int i = 0, s; i < n; i = s) {
+			int k = sc_tip_on(tip, n, i, j) - sc_tip_on(tip, n, i, j - 1);
+
+			for (s = i + 1;
+			     s < n &&
+			     sc_tip_on(tip, n, s, j) - sc_tip_on(tip, n, s, j - 1) == k;
+			     s++)
+				;
+			if (k)
+				sc_fill(sc,
+				        sc_clip((struct rect){ox + (px + i) * z,
+				                              oy + (py + j) * z - (k < 0),
+				                              (s - i) * z, 1},
+				                box),
+				        c);
+		}
+	for (int i = 0; i <= n; i++)
+		for (int j = 0, s; j < n; j = s) {
+			int k = sc_tip_on(tip, n, i, j) - sc_tip_on(tip, n, i - 1, j);
+
+			for (s = j + 1;
+			     s < n &&
+			     sc_tip_on(tip, n, i, s) - sc_tip_on(tip, n, i - 1, s) == k;
+			     s++)
+				;
+			if (k)
+				sc_fill(
+				    sc,
+				    sc_clip((struct rect){ox + (px + i) * z - (k < 0),
+				                          oy + (py + j) * z, 1, (s - j) * z},
+				            box),
+				    c);
+		}
+}
+
 static void sc_canvas(struct scene *sc, const struct app *a,
                       const struct item *it) {
 	const struct doc *d = a->doc;
@@ -472,7 +525,12 @@ static void sc_canvas(struct scene *sc, const struct app *a,
 	struct sc_shape *s;
 
 	sc_blank(sc, it->r);
-	sc_checker(sc, vis);
+	if (a->set.under == UNDER_TUNDRA)
+		sc_fill(sc, vis, sc_argb(sc->stage));
+	else if (a->set.under == UNDER_COLOR)
+		sc_fill(sc, vis, sc_argb(a->set.under_argb));
+	else
+		sc_checker(sc, vis);
 	if (sc->trace) {
 		s = sc_add(sc, SC_DRAW, box);
 		s->image = SCENE_TRACE;
@@ -486,8 +544,8 @@ static void sc_canvas(struct scene *sc, const struct app *a,
 	s->scale = z * SCENE_UNIT;
 	s->ix = ox;
 	s->iy = oy;
-	if (a->grid)
-		sc_lines(sc, vis, ox, oy, z, d->w, d->h, sc_tone(TONE_BORDER));
+	if (a->set.grid && z >= 8)
+		sc_lines(sc, vis, ox, oy, z, d->w, d->h, sc_tone(TONE_GRID));
 	if (e->tilemode)
 		sc_lines(sc, vis, ox, oy, 8 * z, (d->w + 7) / 8, (d->h + 7) / 8,
 		         sc_tone(TONE_ACCENT));
@@ -518,6 +576,8 @@ static void sc_canvas(struct scene *sc, const struct app *a,
 		    sc,
 		    (struct rect){ox + a->cx * z - 1, oy + a->cy * z - 1, z + 2, z + 2},
 		    box, sc_tone(a->pen ? TONE_ACCENT : TONE_FOCUS));
+	else if (it->flags & IT_HOT && z > 0)
+		sc_tip(sc, a, box, ox, oy);
 }
 
 static void sc_preview(struct scene *sc, const struct app *a,
@@ -525,7 +585,7 @@ static void sc_preview(struct scene *sc, const struct app *a,
 	struct sc_shape *s;
 
 	sc_blank(sc, it->r);
-	sc_checker(sc, sc_px(sc, it->r));
+	sc_fill(sc, sc_px(sc, it->r), sc_argb(sc->stage));
 	s = sc_add(sc, SC_DRAW, sc_px(sc, it->r));
 	s->image = SCENE_CANVAS;
 	if (a->playing) {
@@ -726,6 +786,9 @@ int scene_build(struct scene *sc, struct app *a) {
 	sc->checker[0] = theme_get(a->theme, "tessel.checker", 0xff3c3c3cu);
 	sc->checker[1] = theme_get(a->theme, "tessel.checker2", 0xff4b4b4bu);
 	scene_tones(a->theme, sc->tone);
+	sc->stage =
+	    0xff000000u | theme_get(a->other ? a->other : a->theme, "background",
+	                            sc->tone[TONE_BACKGROUND]);
 	n = (size_t)(sc->cols > 0 ? sc->cols : 0) *
 	    (size_t)(sc->rows > 0 ? sc->rows : 0);
 	if (n > sc->cap_cell) {

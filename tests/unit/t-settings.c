@@ -36,7 +36,9 @@ static int same_keys(const struct keymap *x, const struct keymap *y) {
 static int same(const struct settings *x, const struct settings *y) {
 	return x->lang == y->lang && x->pressure_size == y->pressure_size &&
 	       x->pressure_density == y->pressure_density && x->tilt == y->tilt &&
-	       x->buttons == y->buttons && x->nws == y->nws && x->ws == y->ws &&
+	       x->buttons == y->buttons && x->grid == y->grid &&
+	       x->under == y->under && x->under_argb == y->under_argb &&
+	       x->nws == y->nws && x->ws == y->ws &&
 	       !memcmp(x->w, y->w, sizeof(x->w)) && same_keys(&x->keys, &y->keys);
 }
 
@@ -58,8 +60,9 @@ static void test_defaults(void) {
 	settings_workspaces(&a, &en);
 	CHECK(a.nws == 2 && !strcmp(a.w[0].name, "Draw") &&
 	          !strcmp(a.w[1].name, "Animate") && a.pressure_size && a.tilt &&
-	          a.lang == 0,
-	      "English, the pen on, and two workspaces to start with");
+	          a.lang == 0 && a.grid && a.under == UNDER_CHECKER,
+	      "English, the pen on, the grid, a checker and two workspaces to "
+	      "start with");
 	CHECK(round_trip() && !strstr(buf, "keys {"),
 	      "the defaults come back, without keys");
 	settings_workspaces(&a, &es);
@@ -80,6 +83,9 @@ static void test_changed(void) {
 	a.lang = text_lang("es");
 	a.tilt = 0;
 	a.buttons = BUTTONS_BOTH;
+	a.grid = 0;
+	a.under = UNDER_COLOR;
+	a.under_argb = 0xff0a0b0cu;
 	CHECK(settings_ws_add(&a, 1, "Mi \"espacio\" \\ \xc3\xb1") == 2 &&
 	          layout_move(&a.w[2].lay, PANEL_LAYERS, &d) == 0,
 	      "a third workspace, with a floating panel");
@@ -90,7 +96,8 @@ static void test_changed(void) {
 	keys_set(&a.keys, ACT_GRID, k, keys_parse("f5", ACT_GRID, k, 4), &clash);
 	CHECK(round_trip() && strstr(buf, "keys {") &&
 	          strstr(buf, "\tredo = \"\"\n") &&
-	          strstr(buf, "\tgrid = \"f5\"\n"),
+	          strstr(buf, "\tgrid = \"f5\"\n") && strstr(buf, "grid = no\n") &&
+	          strstr(buf, "background = 0a0b0c\n"),
 	      "changed settings come back, keeping only the changed keys");
 	CHECK(settings_ws_name(&a, 0, "") == -2 &&
 	          settings_ws_add(&a, 7, "x") == -2,
@@ -108,6 +115,8 @@ static void test_errors(void) {
 	          bad("tilt = maybe\n", SETTINGS_VALUE, 1) &&
 	          bad("language = xx\n", SETTINGS_VALUE, 1) &&
 	          bad("buttons = big\n", SETTINGS_VALUE, 1) &&
+	          bad("background = 0a0b0\n", SETTINGS_VALUE, 1) &&
+	          bad("background = white\n", SETTINGS_VALUE, 1) &&
 	          bad("current_workspace = 99\n", SETTINGS_VALUE, 1) &&
 	          bad("theme {\n}\n", SETTINGS_KEY, 1) &&
 	          bad("keys {\n\tjump = \"j\"\n}\n", SETTINGS_KEY, 2) &&

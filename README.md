@@ -68,11 +68,17 @@ in Tessel, for the pencil.
 
 The interface is grey without a tint, so that it does not change how the
 colours of a drawing look. Its greys are `tessel.background`, `tessel.surface`,
-`tessel.raised`, `tessel.text`, `tessel.dim` and `tessel.border` in the theme,
-and the checker under what is transparent `tessel.checker` and
-`tessel.checker2`; a theme without them keeps neutral greys. Its accents are
+`tessel.raised`, `tessel.text`, `tessel.dim`, `tessel.border` and
+`tessel.grid` in the theme, and the checker under what is transparent
+`tessel.checker` and `tessel.checker2`; a theme without them keeps neutral greys. Its accents are
 `focus`, `accent` and `alert`, or `tessel.focus`, `tessel.accent` and
 `tessel.alert` to change them for Tessel alone.
+
+Under what is transparent goes a checker, or, from the View menu, the
+`background` of the theme or the first color as it is when chosen; the
+preview is always on the `background`. From a zoom of 8 a grid parts the
+pixels, unless it is turned off in View. Over the canvas the brush is outlined
+where it would paint.
 
 In the window, the tip of a pen paints with the first colour and its eraser
 end erases while it touches; its buttons act as the right and middle buttons of

@@ -742,6 +742,22 @@ int app_can(const struct app *a, int act) {
 	}
 }
 
+static int app_under(struct app *a, int act) {
+	struct doc_color pal[TTOAP_PALETTE_MAX];
+
+	a->set.under = act == ACT_UNDER_TUNDRA  ? UNDER_TUNDRA
+	               : act == ACT_UNDER_COLOR ? UNDER_COLOR
+	                                        : UNDER_CHECKER;
+	if (act == ACT_UNDER_COLOR) {
+		doc_frame_palette(a->doc, a->frame_colors ? a->ed.frame : 0, pal);
+		a->set.under_argb =
+		    0xff000000u |
+		    theme_resolve(a->other ? a->other : a->theme, &pal[a->ed.color[0]]);
+	}
+	a->req = REQ_SETTINGS;
+	return 0;
+}
+
 int app_on(const struct app *a, int act) {
 	const struct doc *d = a->doc;
 	const struct ed *e = &a->ed;
@@ -755,7 +771,13 @@ int app_on(const struct app *a, int act) {
 	ai = app_anim(a);
 	switch (act) {
 	case ACT_GRID:
-		return a->grid;
+		return a->set.grid;
+	case ACT_UNDER_CHECKER:
+		return a->set.under == UNDER_CHECKER;
+	case ACT_UNDER_TUNDRA:
+		return a->set.under == UNDER_TUNDRA;
+	case ACT_UNDER_COLOR:
+		return a->set.under == UNDER_COLOR;
 	case ACT_TILE_MODE:
 		return e->tilemode;
 	case ACT_PIXEL_PERFECT:
@@ -1080,8 +1102,13 @@ static int app_run(struct app *a, int act, int count) {
 		         (a->place.canvas.y + a->place.canvas.h / 2) * a->ch);
 		return 0;
 	case ACT_GRID:
-		a->grid = !a->grid;
+		a->set.grid = !a->set.grid;
+		a->req = REQ_SETTINGS;
 		return 0;
+	case ACT_UNDER_CHECKER:
+	case ACT_UNDER_TUNDRA:
+	case ACT_UNDER_COLOR:
+		return app_under(a, act);
 	case ACT_TILE_MODE:
 		e->tilemode = !e->tilemode;
 		return 0;

@@ -6,12 +6,13 @@
 #include "settings.h"
 
 static const char *const settings_buttons[] = {"icons", "labels", "both"};
-static const char *const settings_flags[] = {"pressure_size",
-                                             "pressure_density", "tilt"};
+static const char *const settings_flags[] = {
+    "pressure_size", "pressure_density", "tilt", "grid"};
+static const char *const settings_under[] = {"checker", "tundra"};
 
 void settings_init(struct settings *s) {
 	memset(s, 0, sizeof(*s));
-	s->pressure_size = s->pressure_density = s->tilt = 1;
+	s->pressure_size = s->pressure_density = s->tilt = s->grid = 1;
 	s->buttons = BUTTONS_ICONS;
 	keys_default(&s->keys);
 }
@@ -31,9 +32,10 @@ void settings_workspaces(struct settings *s, const struct text *t) {
 }
 
 static int *settings_flag(struct settings *s, const char *key) {
-	int *flags[] = {&s->pressure_size, &s->pressure_density, &s->tilt};
+	int *flags[] = {&s->pressure_size, &s->pressure_density, &s->tilt,
+	                &s->grid};
 
-	for (int i = 0; i < 3; i++)
+	for (int i = 0; i < 4; i++)
 		if (!strcmp(key, settings_flags[i]))
 			return flags[i];
 	return NULL;
@@ -75,6 +77,18 @@ static int settings_top(struct settings *s, const struct tconf_item *it,
 		if (b == 3)
 			return SETTINGS_VALUE;
 		s->buttons = b;
+	} else if (!strcmp(it->key, "background")) {
+		v = strtol(it->value, &end, 16);
+		if (!strcmp(it->value, settings_under[UNDER_CHECKER])) {
+			s->under = UNDER_CHECKER;
+		} else if (!strcmp(it->value, settings_under[UNDER_TUNDRA])) {
+			s->under = UNDER_TUNDRA;
+		} else if (strlen(it->value) == 6 && !*end && v >= 0) {
+			s->under = UNDER_COLOR;
+			s->under_argb = 0xff000000u | (uint32_t)v;
+		} else {
+			return SETTINGS_VALUE;
+		}
 	} else if (!strcmp(it->key, "current_workspace")) {
 		v = strtol(it->value, &end, 10);
 		if (*end || end == it->value || v < 0 || v >= SETTINGS_WS_MAX)
@@ -242,14 +256,20 @@ size_t settings_write(const struct settings *s, char *out, size_t n) {
 	static struct keymap def;
 	static struct binding b[KEYS_MAX];
 	char num[16], spec[TCONF_VALUE_MAX];
-	int flags[] = {s->pressure_size, s->pressure_density, s->tilt}, keys = 0;
+	int flags[] = {s->pressure_size, s->pressure_density, s->tilt, s->grid};
+	int keys = 0;
 	size_t k = 0;
 
 	settings_kv(out, n, &k, "", "language", text_langs[s->lang].code, 0);
-	for (int i = 0; i < 3; i++)
+	for (int i = 0; i < 4; i++)
 		settings_kv(out, n, &k, "", settings_flags[i], flags[i] ? "yes" : "no",
 		            0);
 	settings_kv(out, n, &k, "", "buttons", settings_buttons[s->buttons], 0);
+	if (s->under == UNDER_COLOR)
+		snprintf(num, sizeof(num), "%06x",
+		         (unsigned)(s->under_argb & 0xffffffu));
+	settings_kv(out, n, &k, "", "background",
+	            s->under == UNDER_COLOR ? num : settings_under[s->under], 0);
 	snprintf(num, sizeof(num), "%d", s->ws);
 	settings_kv(out, n, &k, "", "current_workspace", num, 0);
 	for (int w = 0; w < s->nws; w++) {

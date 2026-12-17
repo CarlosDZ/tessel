@@ -124,6 +124,9 @@ int ed_paste(struct ed *e, int x, int y);
 int paint_plot(struct ed *e, int x, int y, int v);
 int paint_point(struct ed *e, int x, int y, int v);
 int paint_stamp(struct ed *e, int x, int y, int v);
+int paint_tip(enum brush brush, int n, int vx, int vy, uint8_t *tip, int *ox,
+              int *oy);
+int tool_tip(const struct ed *e, uint8_t *tip, int *ox, int *oy);
 int paint_dab(struct ed *e, int x, int y, int v);
 int paint_line(struct ed *e, int x0, int y0, int x1, int y1, int v, int skip);
 int paint_rect(struct ed *e, int x0, int y0, int x1, int y1, int v);
