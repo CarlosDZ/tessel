@@ -98,6 +98,23 @@ does not fit scrolls with the wheel.
 The settings are kept in `$XDG_CONFIG_HOME/tessel/settings`, by default
 `~/.config/tessel/settings`, and on Windows in `%APPDATA%\Tessel\settings`.
 
+A new drawing can take its size from a template: the user's own, made in the
+settings or with Save as template in the New drawing dialog; the holes Tundra
+leaves free on a 1920×1080 desk with up to six windows, named by the windows
+that leave them (`2H` two that lie wide, `1H+3V` one wide and three tall) and
+divided by a scale of 1× to 8×, 3× by default, the size of the icons in the
+header; and common sizes. A template of the user's own is kept in the settings
+as
+
+```
+template {
+	name = "Sky"
+	size = 320 180
+}
+```
+
+and the scale as `template_scale = 3`.
+
 ## Exit status
 
 `0` on success, `1` when it cannot open what was asked or, in Tundra, when it

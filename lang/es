@@ -220,6 +220,7 @@ settings {
 	general = "General"
 	pen = "Lápiz"
 	interface = "Interfaz"
+	templates = "Plantillas"
 	keys = "Teclas"
 	language = "Idioma"
 	pressure_size = "La presión da el tamaño"
@@ -238,6 +239,26 @@ settings {
 	press = "Pulsa las teclas y luego Intro"
 	reset = "Por defecto"
 	none = "Ninguna"
+}
+
+template {
+	mine = "Mías"
+	tundra = "Tundra"
+	common = "Comunes"
+	scale = "Escala"
+	times = "{1}×"
+	empty = "Escritorio vacío"
+	free = "Libre {1} · {2}"
+	h = "{1}H"
+	v = "{1}V"
+	hv = "{1}H+{2}V"
+	size = "{1} × {2}"
+	none = "Aún no tienes plantillas propias"
+	save = "Guardar como plantilla…"
+	title = "Plantilla"
+	new = "Nueva…"
+	edit = "Cambiar…"
+	del = "Borrar"
 }
 
 ws {

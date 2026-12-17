@@ -220,6 +220,7 @@ settings {
 	general = "General"
 	pen = "Pen"
 	interface = "Interface"
+	templates = "Templates"
 	keys = "Keys"
 	language = "Language"
 	pressure_size = "Pressure sets the size"
@@ -238,6 +239,26 @@ settings {
 	press = "Press the keys, then Enter"
 	reset = "Defaults"
 	none = "None"
+}
+
+template {
+	mine = "Mine"
+	tundra = "Tundra"
+	common = "Common"
+	scale = "Scale"
+	times = "{1}×"
+	empty = "Empty desk"
+	free = "Free {1} · {2}"
+	h = "{1}H"
+	v = "{1}V"
+	hv = "{1}H+{2}V"
+	size = "{1} × {2}"
+	none = "No templates of your own yet"
+	save = "Save as template…"
+	title = "Template"
+	new = "New…"
+	edit = "Change…"
+	del = "Delete"
 }
 
 ws {

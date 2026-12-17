@@ -19,6 +19,7 @@
 #include "refs.c"
 #include "select.c"
 #include "settings.c"
+#include "templates.c"
 #include "test.h"
 #include "text-langs.c"
 #include "text.c"
@@ -142,6 +143,24 @@ static int press(const char *keys) {
 		rc = app_key(&a, k);
 	}
 	return rc;
+}
+
+static const struct item *find_ab(int kind, int x, int y) {
+	ui_build(&a);
+	for (int i = 0; i < a.nit; i++)
+		if (a.it[i].kind == kind && a.it[i].a == x && a.it[i].b == y)
+			return &a.it[i];
+	return NULL;
+}
+
+static int click_ab(int kind, int x, int y) {
+	const struct item *it = find_ab(kind, x, y);
+
+	return it ? tap(cell_x(it), cell_y(it), 0, 0) : INT_MIN;
+}
+
+static int sized(const char *w, const char *h) {
+	return !strcmp(a.field[0].s, w) && !strcmp(a.field[1].s, h);
 }
 
 static int set_ok(void) { return a.dlg == DLG_NONE; }
@@ -490,6 +509,93 @@ static void test_keys(void) {
 	CHECK(a.menu < 0, "esc closes the menu");
 }
 
+static void test_templates(void) {
+	const struct item *it;
+	size_t n;
+
+	fresh();
+	click(IT_BUTTON, ACT_NEW, ANY);
+	CHECK(a.dlg == DLG_NEW && a.page == TEMPLATE_TUNDRA &&
+	          find_ab(IT_CHOICE, PROP_TEMPLATE_SCALE, 3)->flags & IT_ON,
+	      "without templates of one's own, the holes of Tundra show, at 3x");
+	it = find_ab(IT_TEMPLATE, TEMPLATE_TUNDRA, 0);
+	CHECK(it && !strcmp(it->str, "Empty desk") &&
+	          (it = find_ab(IT_TEMPLATE, TEMPLATE_TUNDRA, 7)) &&
+	          !strcmp(it->str, "Free 7 \xc2\xb7 1H+3V, 1H+4V, 1H+5V") &&
+	          !strcmp(find_ab(IT_TEMPLATE, TEMPLATE_TUNDRA, 9)->str,
+	                  "Free 9 \xc2\xb7 5H, 6H"),
+	      "each hole is named by when it shows");
+	CHECK(click_ab(IT_TEMPLATE, TEMPLATE_TUNDRA, 1) == 0 && sized("156", "341"),
+	      "a hole gives its size at the scale");
+	CHECK(click_ab(IT_CHOICE, PROP_TEMPLATE_SCALE, 4) == 0 &&
+	          a.set.tmpl_scale == 4 && sized("117", "256") &&
+	          a.req == REQ_SETTINGS,
+	      "another scale resizes the chosen hole and is kept");
+	CHECK(find_ab(IT_TEMPLATE, TEMPLATE_TUNDRA, 1)->flags & IT_ON &&
+	          !(find_ab(IT_TEMPLATE, TEMPLATE_TUNDRA, 2)->flags & IT_ON),
+	      "the template of the size written is lit");
+	click(IT_PAGE, ANY, TEMPLATE_COMMON);
+	CHECK(click_ab(IT_TEMPLATE, TEMPLATE_COMMON, 8) == 0 &&
+	          sized("320", "180") && a.tpick < 0,
+	      "a common size fills the fields too");
+	CHECK(click(IT_CMD, ANY, CMD_TEMPLATE_SAVE) == 0 && a.dlg == DLG_TEMPLATE &&
+	          !strcmp(a.field[0].s, "320 \xc3\x97 180") &&
+	          !strcmp(a.field[1].s, "320") && !strcmp(a.field[2].s, "180"),
+	      "saving asks for a name, with the size for one");
+	press("\033");
+	CHECK(a.dlg == DLG_NEW && sized("320", "180") && a.set.ntmpl == 0,
+	      "escape goes back to the new drawing as it was");
+	click(IT_CMD, ANY, CMD_TEMPLATE_SAVE);
+	press("\b\b\b\b\b\b\b\b\bSky\n");
+	CHECK(a.dlg == DLG_NEW && a.page == TEMPLATE_MINE && a.set.ntmpl == 1 &&
+	          !strcmp(a.set.tmpl[0].name, "Sky") && a.set.tmpl[0].w == 320 &&
+	          a.set.tmpl[0].h == 180 && sized("320", "180") &&
+	          a.req == REQ_SETTINGS,
+	      "ok keeps it and goes back to one's own templates");
+	CHECK(click(IT_CMD, ANY, CMD_OK) == 0 && a.dlg == DLG_NONE &&
+	          a.doc->w == 320 && a.doc->h == 180,
+	      "ok makes the drawing of that size");
+	click(IT_BUTTON, ACT_NEW, ANY);
+	CHECK(a.page == TEMPLATE_MINE &&
+	          find_ab(IT_TEMPLATE, TEMPLATE_MINE, 0)->flags & IT_ON,
+	      "with templates of one's own, they show first");
+	press("\033");
+	open_menu(MENU_EDIT, ACT_SETTINGS);
+	click(IT_PAGE, ANY, PAGE_TEMPLATES);
+	CHECK(find_ab(IT_TEMPLATE, TEMPLATE_MINE, 0) != NULL &&
+	          click(IT_CMD, ANY, CMD_TEMPLATE_NEW) == 0 &&
+	          a.dlg == DLG_TEMPLATE && !a.field[0].len,
+	      "the settings list them, and a new one starts without a name");
+	press("Icon");
+	click(IT_FIELD, ANY, 1);
+	press("\b\b\b24");
+	click(IT_FIELD, ANY, 2);
+	press("\b\b\b24\n");
+	CHECK(a.dlg == DLG_SETTINGS && a.page == PAGE_TEMPLATES &&
+	          a.set.ntmpl == 2 && a.tsel == 1 && a.set.tmpl[1].w == 24 &&
+	          a.set.tmpl[1].h == 24,
+	      "ok adds it and goes back to the settings");
+	click_ab(IT_TEMPLATE, TEMPLATE_MINE, 0);
+	CHECK(a.tsel == 0 && click(IT_CMD, ANY, CMD_TEMPLATE_EDIT) == 0 &&
+	          a.dlg == DLG_TEMPLATE && !strcmp(a.field[0].s, "Sky"),
+	      "change opens the chosen one");
+	press("\b\b\bSea\n");
+	CHECK(a.set.ntmpl == 2 && !strcmp(a.set.tmpl[0].name, "Sea") &&
+	          a.set.tmpl[0].w == 320,
+	      "and keeps it in its place");
+	CHECK(click(IT_CMD, ANY, CMD_TEMPLATE_DEL) == 0 && a.set.ntmpl == 1 &&
+	          !strcmp(a.set.tmpl[0].name, "Icon") && a.tsel == 0,
+	      "delete takes the chosen one away");
+	n = app_settings(&a, buf, sizeof(buf));
+	app_free(&b);
+	CHECK(app_init(&b, buf, n) == 0 && b.set.ntmpl == 1 &&
+	          b.set.tmpl_scale == 4 && !strcmp(b.set.tmpl[0].name, "Icon"),
+	      "they are kept with the settings");
+	app_free(&b);
+	memset(&b, 0, sizeof(b));
+	click(IT_CMD, ANY, CMD_OK);
+}
+
 static void test_settings(void) {
 	const struct item *it;
 	int es = text_lang("es"), clash;
@@ -674,6 +780,8 @@ static void test_sweep(void) {
 }
 
 static void test_small(void) {
+	int bad = 0;
+
 	fresh();
 	app_resize(&a, 20, 8, CW, CH);
 	ui_build(&a);
@@ -682,6 +790,17 @@ static void test_small(void) {
 		for (int x = 0; x < 20; x++)
 			tap(x * CW, y * CH, 0, 0);
 	CHECK(1, "and every cell of it can be clicked");
+	for (int w = 20; w <= 80; w += 6) {
+		app_resize(&a, w, w / 3, CW, CH);
+		app_dialog(&a, DLG_NEW, 0);
+		a.page = TEMPLATE_TUNDRA;
+		ui_build(&a);
+		for (int i = 0; i < a.nit; i++)
+			bad += (a.it[i].kind == IT_TEMPLATE || a.it[i].kind == IT_PAGE) &&
+			       (a.it[i].r.w < 1 || a.it[i].r.y >= a.rows - 2);
+		press("\033");
+	}
+	CHECK(!bad, "the templates keep inside a small new drawing dialog");
 }
 
 static int hot_count(void) {
@@ -1148,6 +1267,7 @@ int main(void) {
 	test_dialogs();
 	test_keys();
 	test_settings();
+	test_templates();
 	test_bad_settings();
 	test_sweep();
 	test_small();

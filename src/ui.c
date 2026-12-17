@@ -811,6 +811,7 @@ static void ui_hot(struct app *a) {
 	case IT_KEYROW:
 	case IT_CMD:
 	case IT_CANVAS:
+	case IT_TEMPLATE:
 		a->it[i].flags |= IT_HOT;
 		break;
 	}
@@ -1013,10 +1014,114 @@ static void ui_field(struct app *a, struct rect b, int y, int text, int f) {
 	it->flags = a->focus == f ? IT_ON : 0;
 }
 
+static void ui_template_name(const struct app *a, int group, int i, char *out,
+                             size_t n) {
+	const struct template_hole *t = &templates_tundra[i];
+	char num[2][16], lay[96] = "", one[32], k[16];
+	const char *args[2] = {num[0], num[1]};
+	int w = 0, h = 0;
+
+	if (group == TEMPLATE_MINE) {
+		snprintf(out, n, "%s", a->set.tmpl[i].name);
+		return;
+	}
+	if (group == TEMPLATE_COMMON) {
+		app_template_size(a, group, i, &w, &h);
+		snprintf(num[0], sizeof(num[0]), "%d", w);
+		snprintf(num[1], sizeof(num[1]), "%d", h);
+		text_fill(out, n, ui_tx(a, TEXT_TEMPLATE_SIZE), args, 2);
+		return;
+	}
+	if (!t->n) {
+		snprintf(out, n, "%s", ui_tx(a, TEXT_TEMPLATE_EMPTY));
+		return;
+	}
+	for (int l = 0; l < t->n; l++) {
+		int nh = t->lay[l][0], nv = t->lay[l][1];
+		size_t len = strlen(lay);
+
+		snprintf(num[0], sizeof(num[0]), "%d", nh ? nh : nv);
+		snprintf(num[1], sizeof(num[1]), "%d", nv);
+		text_fill(one, sizeof(one),
+		          ui_tx(a, !nv   ? TEXT_TEMPLATE_H
+		                   : !nh ? TEXT_TEMPLATE_V
+		                         : TEXT_TEMPLATE_HV),
+		          args, 2);
+		snprintf(lay + len, sizeof(lay) - len, "%s%s", l ? ", " : "", one);
+	}
+	snprintf(k, sizeof(k), "%d", i);
+	args[0] = k;
+	args[1] = lay;
+	text_fill(out, n, ui_tx(a, TEXT_TEMPLATE_FREE), args, 2);
+}
+
+static void ui_template(struct app *a, struct rect c, int y, int group, int i) {
+	struct item *it = ui_add(a, IT_TEMPLATE, (struct rect){c.x, y, c.w, 1});
+	char name[160];
+	int w = 0, h = 0;
+
+	ui_template_name(a, group, i, name, sizeof(name));
+	it->a = group;
+	it->b = i;
+	it->str = ui_str(a, name);
+	app_template_size(a, group, i, &w, &h);
+	if (a->dlg == DLG_SETTINGS)
+		it->flags = i == a->tsel ? IT_ON : 0;
+	else
+		it->flags =
+		    atoi(a->field[0].s) == w && atoi(a->field[1].s) == h ? IT_ON : 0;
+}
+
+static void ui_scales(struct app *a, struct rect c, int *y) {
+	char num[8], buf[16];
+	const char *args[] = {num};
+	int lw = ui_cells(ui_tx(a, TEXT_TEMPLATE_SCALE)) + 1, x = c.x + lw;
+	int w = (c.w - lw) / TEMPLATE_SCALE_MAX;
+
+	ui_label(a, (struct rect){c.x, *y, lw, 1}, TEXT_TEMPLATE_SCALE, NULL);
+	w = w < 3 ? 3 : w > 5 ? 5 : w;
+	for (int k = 1; k <= TEMPLATE_SCALE_MAX && x + w <= c.x + c.w;
+	     k++, x += w) {
+		struct item *it = ui_add(a, IT_CHOICE, (struct rect){x, *y, w, 1});
+
+		snprintf(num, sizeof(num), "%d", k);
+		text_fill(buf, sizeof(buf), ui_tx(a, TEXT_TEMPLATE_TIMES), args, 1);
+		it->a = PROP_TEMPLATE_SCALE;
+		it->b = k;
+		it->str = ui_str(a, buf);
+		it->flags = a->set.tmpl_scale == k ? IT_ON : 0;
+	}
+	(*y)++;
+}
+
+static void ui_templates(struct app *a, struct rect r) {
+	static const int groups[TEMPLATE_GROUPS] = {
+	    TEXT_TEMPLATE_MINE, TEXT_TEMPLATE_TUNDRA, TEXT_TEMPLATE_COMMON};
+	struct rect c = {r.x + 16, r.y, r.w - 18, r.h};
+	int y = c.y, n = app_templates(a, a->page);
+	struct item *it;
+
+	if (r.h < 1 || c.w < 10)
+		return;
+	for (int g = 0; g < TEMPLATE_GROUPS && g < r.h; g++) {
+		it = ui_add(a, IT_PAGE, (struct rect){r.x + 1, r.y + g, 14, 1});
+		it->a = g;
+		it->text = groups[g];
+		it->flags = a->page == g ? IT_ON : 0;
+	}
+	if (a->page == TEMPLATE_TUNDRA)
+		ui_scales(a, c, &y);
+	if (!n && ui_row(c, y))
+		ui_label(a, (struct rect){c.x, y, c.w, 1}, TEXT_TEMPLATE_NONE, NULL)
+		    ->flags = IT_OFF;
+	for (int i = a->dscroll < n ? a->dscroll : 0; i < n && ui_row(c, y); i++)
+		ui_template(a, c, y++, a->page, i);
+}
+
 static void ui_settings(struct app *a, struct rect b) {
 	static const int pages[PAGE_COUNT] = {
 	    TEXT_SETTINGS_GENERAL, TEXT_SETTINGS_PEN, TEXT_SETTINGS_INTERFACE,
-	    TEXT_SETTINGS_KEYS};
+	    TEXT_SETTINGS_TEMPLATES, TEXT_SETTINGS_KEYS};
 	static const int styles[] = {BUTTONS_ICONS, BUTTONS_LABELS, BUTTONS_BOTH};
 	static const int style_texts[] = {TEXT_SETTINGS_ICONS, TEXT_SETTINGS_LABELS,
 	                                  TEXT_SETTINGS_BOTH};
@@ -1084,6 +1189,29 @@ static void ui_settings(struct app *a, struct rect b) {
 		}
 		break;
 	}
+	case PAGE_TEMPLATES: {
+		static const int cmds[] = {CMD_TEMPLATE_NEW, CMD_TEMPLATE_EDIT,
+		                           CMD_TEMPLATE_DEL};
+		static const int texts[] = {TEXT_TEMPLATE_NEW, TEXT_TEMPLATE_EDIT,
+		                            TEXT_TEMPLATE_DEL};
+		int n = a->set.ntmpl, x = c.x;
+
+		if (!n)
+			ui_label(a, (struct rect){c.x, y, c.w, 1}, TEXT_TEMPLATE_NONE, NULL)
+			    ->flags = IT_OFF;
+		for (int i = a->dscroll < n ? a->dscroll : 0;
+		     i < n && y < c.y + c.h - 2; i++)
+			ui_template(a, c, y++, TEMPLATE_MINE, i);
+		y = c.y + c.h - 2;
+		for (int i = 0; i < 3; i++) {
+			int w = ui_cells(ui_tx(a, texts[i])) + 2;
+
+			ui_cmd(a, (struct rect){x, y, w > c.w ? c.w : w, 1}, cmds[i],
+			       texts[i]);
+			x += w + 1;
+		}
+		break;
+	}
 	case PAGE_KEYS: {
 		int skip = a->dscroll, lw = c.w / 2;
 
@@ -1142,13 +1270,34 @@ static void ui_dialog(struct app *a) {
 
 	a->idlg = a->nit;
 	switch (a->dlg) {
-	case DLG_NEW:
-		b = ui_box(a, 44, 8);
+	case DLG_NEW: {
+		int sw = ui_cells(ui_tx(a, TEXT_TEMPLATE_SAVE)) + 2, room;
+
+		b = ui_box(a, 64, 25);
+		room = b.w - ui_cells(ui_tx(a, TEXT_DIALOG_OK)) -
+		       ui_cells(ui_tx(a, TEXT_DIALOG_CANCEL)) - 16;
 		ui_area(a, b, AREA_DIALOG);
 		ui_label(a, (struct rect){b.x + 2, b.y + 1, b.w - 4, 1},
 		         TEXT_DIALOG_NEW, NULL);
 		ui_field(a, b, b.y + 3, TEXT_DIALOG_WIDTH, 0);
 		ui_field(a, b, b.y + 4, TEXT_DIALOG_HEIGHT, 1);
+		ui_templates(a, (struct rect){b.x, b.y + 6, b.w, b.h - 9});
+		if (room > 0)
+			ui_cmd(
+			    a,
+			    (struct rect){b.x + 2, b.y + b.h - 2, sw < room ? sw : room, 1},
+			    CMD_TEMPLATE_SAVE, TEXT_TEMPLATE_SAVE);
+		ui_ok_cancel(a, b, CMD_OK, TEXT_DIALOG_OK);
+		break;
+	}
+	case DLG_TEMPLATE:
+		b = ui_box(a, 48, 9);
+		ui_area(a, b, AREA_DIALOG);
+		ui_label(a, (struct rect){b.x + 2, b.y + 1, b.w - 4, 1},
+		         TEXT_TEMPLATE_TITLE, NULL);
+		ui_field(a, b, b.y + 3, TEXT_DIALOG_NAME, 0);
+		ui_field(a, b, b.y + 4, TEXT_DIALOG_WIDTH, 1);
+		ui_field(a, b, b.y + 5, TEXT_DIALOG_HEIGHT, 2);
 		ui_ok_cancel(a, b, CMD_OK, TEXT_DIALOG_OK);
 		break;
 	case DLG_RENAME:
@@ -1381,6 +1530,12 @@ static int ui_dialog_click(struct app *a, const struct item *it, int x) {
 		a->capture = it->a;
 		a->ncap = 0;
 		return 0;
+	case IT_TEMPLATE:
+		if (a->dlg == DLG_SETTINGS)
+			a->tsel = it->b;
+		else
+			app_template(a, it->a, it->b);
+		return 0;
 	}
 	(void)x;
 	return 0;
@@ -1607,11 +1762,15 @@ static int ui_wheel(struct app *a, const struct item *it,
                     const struct pev *ev) {
 	const struct layout *l = &a->set.w[a->set.ws].lay;
 
-	if (a->dlg == DLG_SETTINGS || a->dlg == DLG_KEYS) {
+	if (a->dlg == DLG_SETTINGS || a->dlg == DLG_KEYS || a->dlg == DLG_NEW) {
+		int top = a->dlg == DLG_NEW ? app_templates(a, a->page) - 1
+		          : a->dlg == DLG_SETTINGS && a->page == PAGE_TEMPLATES
+		              ? a->set.ntmpl - 1
+		              : ACT_COUNT - 1;
+
 		a->dscroll -= ev->wheel;
-		a->dscroll = a->dscroll < 0            ? 0
-		             : a->dscroll >= ACT_COUNT ? ACT_COUNT - 1
-		                                       : a->dscroll;
+		a->dscroll = a->dscroll > top ? top : a->dscroll;
+		a->dscroll = a->dscroll < 0 ? 0 : a->dscroll;
 		return 0;
 	}
 	if (a->dlg != DLG_NONE)

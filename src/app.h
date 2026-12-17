@@ -42,12 +42,20 @@ enum dialog {
 	DLG_DISCARD,
 	DLG_SETTINGS,
 	DLG_KEYS,
-	DLG_ABOUT
+	DLG_ABOUT,
+	DLG_TEMPLATE
 };
 
 enum rename_of { RENAME_LAYER, RENAME_ANIM, RENAME_RAMP, RENAME_WS };
 
-enum page { PAGE_GENERAL, PAGE_PEN, PAGE_INTERFACE, PAGE_KEYS, PAGE_COUNT };
+enum page {
+	PAGE_GENERAL,
+	PAGE_PEN,
+	PAGE_INTERFACE,
+	PAGE_TEMPLATES,
+	PAGE_KEYS,
+	PAGE_COUNT
+};
 
 enum prop {
 	PROP_SIZE,
@@ -65,6 +73,7 @@ enum prop {
 	PROP_PRESSURE_SIZE,
 	PROP_PRESSURE_DENSITY,
 	PROP_TILT,
+	PROP_TEMPLATE_SCALE,
 	PROP_DIR,
 	PROP_EXPORT_KIND,
 	PROP_EXPORT_ALL,
@@ -136,7 +145,8 @@ enum item_kind {
 	IT_KEYROW,
 	IT_CMD,
 	IT_DROP,
-	IT_REF
+	IT_REF,
+	IT_TEMPLATE
 };
 
 enum cmd {
@@ -149,7 +159,11 @@ enum cmd {
 	CMD_WS_DEL,
 	CMD_WS_EDIT,
 	CMD_KEYS_RESET,
-	CMD_KEYS_NONE
+	CMD_KEYS_NONE,
+	CMD_TEMPLATE_SAVE,
+	CMD_TEMPLATE_NEW,
+	CMD_TEMPLATE_EDIT,
+	CMD_TEMPLATE_DEL
 };
 
 enum area {
@@ -235,6 +249,8 @@ struct app {
 	int menu, popup;
 	int dlg, back, page, target, focus, nfields, dir, ramp, pending;
 	struct field field[APP_FIELDS];
+	struct field keep[2];
+	int tsel, tpick;
 	int capture, ncap;
 	struct key cap[KEYS_SEQ];
 
@@ -303,6 +319,9 @@ int app_export(struct app *a, void **out, size_t *len, char *err);
 void app_export_name(const struct app *a, char *out, size_t n);
 void app_export_done(struct app *a, const char *path, int rc, const char *why);
 int app_look(const struct app *a);
+int app_templates(const struct app *a, int group);
+int app_template_size(const struct app *a, int group, int i, int *w, int *h);
+int app_template(struct app *a, int group, int i);
 const struct ref *app_ref_shown(const struct app *a);
 const char *app_ref_path(const struct app *a);
 const char *app_traced(const struct app *a);

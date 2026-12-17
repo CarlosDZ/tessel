@@ -112,6 +112,7 @@ int app_init(struct app *a, const char *settings, size_t len) {
 	a->dialogs = 1;
 	a->exp_scale = 1;
 	a->trace_alpha = 128;
+	a->tpick = -1;
 	settings_init(&a->set);
 	if (settings && settings_read(&a->set, settings, len) < 0) {
 		bad = a->set;
@@ -352,12 +353,29 @@ static void app_export_fields(struct app *a) {
 		a->focus = 0;
 }
 
+static void app_template_fields(struct app *a, const char *name, int w, int h) {
+	char ws[16], hs[16];
+
+	snprintf(ws, sizeof(ws), "%d", w);
+	snprintf(hs, sizeof(hs), "%d", h);
+	app_field_set(&a->field[0], name, 0);
+	app_field_set(&a->field[1], ws, 1);
+	app_field_set(&a->field[2], hs, 1);
+	a->nfields = 3;
+}
+
 int app_dialog(struct app *a, int dlg, int target) {
 	struct doc *d = a->doc;
 	char num[16], name[DOC_LABEL + 1];
+	int w, h;
 
-	a->back =
-	    a->dlg == DLG_SETTINGS && dlg != DLG_SETTINGS ? DLG_SETTINGS : DLG_NONE;
+	if (dlg == DLG_TEMPLATE && a->dlg == DLG_NEW) {
+		a->keep[0] = a->field[0];
+		a->keep[1] = a->field[1];
+	}
+	a->back = a->dlg == DLG_SETTINGS && dlg != DLG_SETTINGS ? DLG_SETTINGS
+	          : a->dlg == DLG_NEW && dlg == DLG_TEMPLATE    ? DLG_NEW
+	                                                        : DLG_NONE;
 	a->dlg = dlg;
 	a->target = target;
 	a->focus = 0;
@@ -373,6 +391,28 @@ int app_dialog(struct app *a, int dlg, int target) {
 		snprintf(num, sizeof(num), "%d", d->h);
 		app_field_set(&a->field[1], num, 1);
 		a->nfields = 2;
+		a->page = a->set.ntmpl ? TEMPLATE_MINE : TEMPLATE_TUNDRA;
+		a->tpick = -1;
+		a->dscroll = 0;
+		break;
+	case DLG_TEMPLATE:
+		if (target >= 0 && target < a->set.ntmpl) {
+			app_template_fields(a, a->set.tmpl[target].name,
+			                    a->set.tmpl[target].w, a->set.tmpl[target].h);
+			break;
+		}
+		a->target = -1;
+		if (a->back == DLG_NEW &&
+		    app_field_int(&a->keep[0], 1, TTOA_SIZE_MAX, &w) == 0 &&
+		    app_field_int(&a->keep[1], 1, TTOA_SIZE_MAX, &h) == 0) {
+			const char *args[] = {a->keep[0].s, a->keep[1].s};
+
+			text_fill(name, sizeof(name),
+			          text_get(&a->text, TEXT_TEMPLATE_SIZE), args, 2);
+			app_template_fields(a, name, w, h);
+		} else {
+			app_template_fields(a, "", d->w, d->h);
+		}
 		break;
 	case DLG_RENAME:
 		if (target == RENAME_LAYER)
@@ -435,6 +475,13 @@ static void app_close(struct app *a) {
 	if (back == DLG_SETTINGS) {
 		a->dlg = DLG_SETTINGS;
 		a->back = DLG_NONE;
+	} else if (back == DLG_NEW) {
+		a->dlg = DLG_NEW;
+		a->back = DLG_NONE;
+		a->field[0] = a->keep[0];
+		a->field[1] = a->keep[1];
+		a->nfields = 2;
+		a->focus = 0;
 	}
 }
 
@@ -553,6 +600,26 @@ static int app_ok(struct app *a) {
 		return app_request(a, REQ_EXPORT);
 	case DLG_IMPORT:
 		return app_import(a);
+	case DLG_TEMPLATE:
+		if (!doc_label_ok(a->field[0].s))
+			return app_fail(a, -2, TEXT_ERR_LABEL);
+		if (app_field_int(&a->field[1], 1, TTOA_SIZE_MAX, &w) < 0 ||
+		    app_field_int(&a->field[2], 1, TTOA_SIZE_MAX, &h) < 0)
+			return app_fail(a, -2, TEXT_ERR_SIZE);
+		if (a->target >= 0)
+			rc = settings_tmpl_set(&a->set, a->target, a->field[0].s, w, h);
+		else if ((rc = settings_tmpl_add(&a->set, a->field[0].s, w, h)) < 0)
+			return app_fail(a, rc, TEXT_ERR_FULL);
+		a->tsel = a->target >= 0 ? a->target : rc;
+		a->req = REQ_SETTINGS;
+		if (a->back == DLG_NEW) {
+			app_field_set(&a->keep[0], a->field[1].s, 1);
+			app_field_set(&a->keep[1], a->field[2].s, 1);
+			a->page = TEMPLATE_MINE;
+			a->tpick = -1;
+		}
+		app_close(a);
+		return 0;
 	case DLG_DISCARD:
 		app_close(a);
 		a->forced = 1;
@@ -630,8 +697,59 @@ int app_cmd(struct app *a, int cmd) {
 		a->capture = -1;
 		a->req = REQ_SETTINGS;
 		return 0;
+	case CMD_TEMPLATE_SAVE:
+		return a->dlg == DLG_NEW ? app_dialog(a, DLG_TEMPLATE, -1) : -2;
+	case CMD_TEMPLATE_NEW:
+		return app_dialog(a, DLG_TEMPLATE, -1);
+	case CMD_TEMPLATE_EDIT:
+		if (a->tsel < 0 || a->tsel >= a->set.ntmpl)
+			return -2;
+		return app_dialog(a, DLG_TEMPLATE, a->tsel);
+	case CMD_TEMPLATE_DEL:
+		if (settings_tmpl_del(&a->set, a->tsel) < 0)
+			return -2;
+		if (a->tsel >= a->set.ntmpl)
+			a->tsel = a->set.ntmpl - 1;
+		a->req = REQ_SETTINGS;
+		return 0;
 	}
 	return -2;
+}
+
+int app_templates(const struct app *a, int group) {
+	return group == TEMPLATE_MINE     ? a->set.ntmpl
+	       : group == TEMPLATE_TUNDRA ? templates_ntundra
+	       : group == TEMPLATE_COMMON ? templates_ncommon
+	                                  : 0;
+}
+
+int app_template_size(const struct app *a, int group, int i, int *w, int *h) {
+	if (i < 0 || i >= app_templates(a, group))
+		return -2;
+	if (group == TEMPLATE_MINE) {
+		*w = a->set.tmpl[i].w;
+		*h = a->set.tmpl[i].h;
+	} else if (group == TEMPLATE_TUNDRA) {
+		templates_scaled(&templates_tundra[i], a->set.tmpl_scale, w, h);
+	} else {
+		*w = templates_common[i][0];
+		*h = templates_common[i][1];
+	}
+	return 0;
+}
+
+int app_template(struct app *a, int group, int i) {
+	char num[16];
+	int w, h;
+
+	if (a->dlg != DLG_NEW || app_template_size(a, group, i, &w, &h) < 0)
+		return -2;
+	snprintf(num, sizeof(num), "%d", w);
+	app_field_set(&a->field[0], num, 1);
+	snprintf(num, sizeof(num), "%d", h);
+	app_field_set(&a->field[1], num, 1);
+	a->tpick = group == TEMPLATE_TUNDRA ? i : -1;
+	return 0;
 }
 
 int app_can(const struct app *a, int act) {
@@ -1316,6 +1434,10 @@ static void app_prop_name(int prop, int *lo, int *hi) {
 		*lo = BUTTONS_ICONS;
 		*hi = BUTTONS_BOTH;
 		return;
+	case PROP_TEMPLATE_SCALE:
+		*lo = 1;
+		*hi = TEMPLATE_SCALE_MAX;
+		return;
 	case PROP_DIR:
 		*lo = -1;
 		*hi = 1;
@@ -1389,6 +1511,8 @@ int app_prop(const struct app *a, int prop) {
 		return a->set.pressure_density;
 	case PROP_TILT:
 		return a->set.tilt;
+	case PROP_TEMPLATE_SCALE:
+		return a->set.tmpl_scale;
 	case PROP_DIR:
 		return a->dir;
 	case PROP_EXPORT_KIND:
@@ -1485,6 +1609,11 @@ int app_set_prop(struct app *a, int prop, int v) {
 		break;
 	case PROP_TILT:
 		a->set.tilt = v;
+		break;
+	case PROP_TEMPLATE_SCALE:
+		a->set.tmpl_scale = v;
+		if (a->tpick >= 0)
+			app_template(a, TEMPLATE_TUNDRA, a->tpick);
 		break;
 	case PROP_DIR:
 		a->dir = v;

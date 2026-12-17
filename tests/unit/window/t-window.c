@@ -21,6 +21,7 @@
 #include "scene.c"
 #include "select.c"
 #include "settings.c"
+#include "templates.c"
 #include "text-langs.c"
 #include "text.c"
 #include "theme.c"

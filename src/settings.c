@@ -14,6 +14,7 @@ void settings_init(struct settings *s) {
 	memset(s, 0, sizeof(*s));
 	s->pressure_size = s->pressure_density = s->tilt = s->grid = 1;
 	s->buttons = BUTTONS_ICONS;
+	s->tmpl_scale = TEMPLATE_SCALE;
 	keys_default(&s->keys);
 }
 
@@ -89,6 +90,11 @@ static int settings_top(struct settings *s, const struct tconf_item *it,
 		} else {
 			return SETTINGS_VALUE;
 		}
+	} else if (!strcmp(it->key, "template_scale")) {
+		v = strtol(it->value, &end, 10);
+		if (*end || end == it->value || v < 1 || v > TEMPLATE_SCALE_MAX)
+			return SETTINGS_VALUE;
+		s->tmpl_scale = (int)v;
 	} else if (!strcmp(it->key, "current_workspace")) {
 		v = strtol(it->value, &end, 10);
 		if (*end || end == it->value || v < 0 || v >= SETTINGS_WS_MAX)
@@ -133,10 +139,60 @@ static int settings_space(struct settings *s, const struct tconf_item *it) {
 	return 0;
 }
 
+static int settings_tmpl_ok(const char *name, int w, int h) {
+	return doc_label_ok(name) && w >= 1 && w <= TTOA_SIZE_MAX && h >= 1 &&
+	       h <= TTOA_SIZE_MAX;
+}
+
+static int settings_tmpl_item(struct settings *s, const struct tconf_item *it) {
+	struct tmpl *t = &s->tmpl[s->ntmpl - 1];
+	char *end;
+
+	if (!strcmp(it->key, "name")) {
+		if (!it->quoted || !doc_label_ok(it->value))
+			return SETTINGS_VALUE;
+		snprintf(t->name, sizeof(t->name), "%s", it->value);
+		return 0;
+	}
+	if (strcmp(it->key, "size"))
+		return SETTINGS_KEY;
+	t->w = (int)strtol(it->value, &end, 10);
+	if (end == it->value || *end != ' ')
+		return SETTINGS_VALUE;
+	t->h = (int)strtol(end, &end, 10);
+	if (*end || t->w < 1 || t->w > TTOA_SIZE_MAX || t->h < 1 ||
+	    t->h > TTOA_SIZE_MAX)
+		return SETTINGS_VALUE;
+	return 0;
+}
+
 static int settings_close(struct settings *s, int line) {
 	struct workspace *w = &s->w[s->nws - 1];
 
 	if (!w->name[0] || layout_ok(&w->lay) < 0)
+		return settings_fail(s, SETTINGS_VALUE, line);
+	return 0;
+}
+
+static int settings_begin(struct settings *s, const char *name, int line) {
+	if (!strcmp(name, "workspace")) {
+		if (s->nws == SETTINGS_WS_MAX)
+			return settings_fail(s, SETTINGS_VALUE, line);
+		memset(&s->w[s->nws++], 0, sizeof(*s->w));
+	} else if (!strcmp(name, "template")) {
+		if (s->ntmpl == SETTINGS_TMPL_MAX)
+			return settings_fail(s, SETTINGS_VALUE, line);
+		memset(&s->tmpl[s->ntmpl++], 0, sizeof(*s->tmpl));
+	}
+	return 0;
+}
+
+static int settings_end(struct settings *s, const char *name, int line) {
+	if (!strcmp(name, "workspace"))
+		return settings_close(s, line);
+	if (!strcmp(name, "template") &&
+	    !settings_tmpl_ok(s->tmpl[s->ntmpl - 1].name, s->tmpl[s->ntmpl - 1].w,
+	                      s->tmpl[s->ntmpl - 1].h))
 		return settings_fail(s, SETTINGS_VALUE, line);
 	return 0;
 }
@@ -157,6 +213,7 @@ int settings_read(struct settings *s, const char *text, size_t len) {
 	}
 	for (int i = 0; i < g->nblocks; i++)
 		if (strcmp(g->blocks[i].name, "workspace") &&
+		    strcmp(g->blocks[i].name, "template") &&
 		    strcmp(g->blocks[i].name, "keys")) {
 			rc = settings_fail(s, SETTINGS_KEY, g->blocks[i].line);
 			goto out;
@@ -166,22 +223,20 @@ int settings_read(struct settings *s, const char *text, size_t len) {
 		const char *bn = it->block < 0 ? "" : g->blocks[it->block].name;
 		int err;
 
-		if (it->block != block && block >= 0 && s->nws &&
-		    !strcmp(g->blocks[block].name, "workspace") &&
-		    (rc = settings_close(s, g->blocks[block].line)) < 0)
+		if (it->block != block && block >= 0 &&
+		    (rc = settings_end(s, g->blocks[block].name,
+		                       g->blocks[block].line)) < 0)
 			goto out;
-		if (it->block != block && it->block >= 0 && !strcmp(bn, "workspace")) {
-			if (s->nws == SETTINGS_WS_MAX) {
-				rc = settings_fail(s, SETTINGS_VALUE, it->line);
-				goto out;
-			}
-			memset(&s->w[s->nws++], 0, sizeof(*s->w));
-		}
+		if (it->block != block && it->block >= 0 &&
+		    (rc = settings_begin(s, bn, it->line)) < 0)
+			goto out;
 		block = it->block;
 		if (it->block < 0)
 			err = settings_top(s, it, &current);
 		else if (!strcmp(bn, "keys"))
 			err = settings_key(s, it);
+		else if (!strcmp(bn, "template"))
+			err = settings_tmpl_item(s, it);
 		else
 			err = settings_space(s, it);
 		if (err) {
@@ -189,8 +244,8 @@ int settings_read(struct settings *s, const char *text, size_t len) {
 			goto out;
 		}
 	}
-	if (block >= 0 && s->nws && !strcmp(g->blocks[block].name, "workspace") &&
-	    (rc = settings_close(s, g->blocks[block].line)) < 0)
+	if (block >= 0 && (rc = settings_end(s, g->blocks[block].name,
+	                                     g->blocks[block].line)) < 0)
 		goto out;
 	s->ws = current < s->nws ? current : 0;
 out:
@@ -270,6 +325,8 @@ size_t settings_write(const struct settings *s, char *out, size_t n) {
 		         (unsigned)(s->under_argb & 0xffffffu));
 	settings_kv(out, n, &k, "", "background",
 	            s->under == UNDER_COLOR ? num : settings_under[s->under], 0);
+	snprintf(num, sizeof(num), "%d", s->tmpl_scale);
+	settings_kv(out, n, &k, "", "template_scale", num, 0);
 	snprintf(num, sizeof(num), "%d", s->ws);
 	settings_kv(out, n, &k, "", "current_workspace", num, 0);
 	for (int w = 0; w < s->nws; w++) {
@@ -277,6 +334,13 @@ size_t settings_write(const struct settings *s, char *out, size_t n) {
 		settings_kv(out, n, &k, "\t", "name", s->w[w].name, 1);
 		k += layout_write(&s->w[w].lay, k < n ? out + k : NULL,
 		                  k < n ? n - k : 0);
+		settings_put(out, n, &k, "}\n");
+	}
+	for (int t = 0; t < s->ntmpl; t++) {
+		settings_block(out, n, &k, "template");
+		settings_kv(out, n, &k, "\t", "name", s->tmpl[t].name, 1);
+		snprintf(num, sizeof(num), "%d%c%d", s->tmpl[t].w, ' ', s->tmpl[t].h);
+		settings_kv(out, n, &k, "\t", "size", num, 0);
 		settings_put(out, n, &k, "}\n");
 	}
 	keys_default(&def);
@@ -322,5 +386,32 @@ int settings_ws_name(struct settings *s, int i, const char *name) {
 	if (i < 0 || i >= s->nws || !doc_label_ok(name))
 		return -2;
 	snprintf(s->w[i].name, sizeof(s->w[i].name), "%s", name);
+	return 0;
+}
+
+int settings_tmpl_add(struct settings *s, const char *name, int w, int h) {
+	if (s->ntmpl == SETTINGS_TMPL_MAX || !settings_tmpl_ok(name, w, h))
+		return -2;
+	s->ntmpl++;
+	settings_tmpl_set(s, s->ntmpl - 1, name, w, h);
+	return s->ntmpl - 1;
+}
+
+int settings_tmpl_set(struct settings *s, int i, const char *name, int w,
+                      int h) {
+	if (i < 0 || i >= s->ntmpl || !settings_tmpl_ok(name, w, h))
+		return -2;
+	snprintf(s->tmpl[i].name, sizeof(s->tmpl[i].name), "%s", name);
+	s->tmpl[i].w = w;
+	s->tmpl[i].h = h;
+	return 0;
+}
+
+int settings_tmpl_del(struct settings *s, int i) {
+	if (i < 0 || i >= s->ntmpl)
+		return -2;
+	memmove(s->tmpl + i, s->tmpl + i + 1,
+	        (size_t)(s->ntmpl - i - 1) * sizeof(*s->tmpl));
+	memset(&s->tmpl[--s->ntmpl], 0, sizeof(*s->tmpl));
 	return 0;
 }

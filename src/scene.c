@@ -418,6 +418,24 @@ static void sc_anim(struct scene *sc, const struct app *a,
 	sc_right(sc, it->r, buf, SC_DIM);
 }
 
+static void sc_template(struct scene *sc, const struct app *a,
+                        const struct item *it) {
+	char num[2][16], size[48];
+	const char *args[] = {num[0], num[1]};
+	int w, h, n;
+
+	sc_on(sc, it);
+	if (app_template_size(a, it->a, it->b, &w, &h) < 0)
+		return;
+	snprintf(num[0], sizeof(num[0]), "%d", w);
+	snprintf(num[1], sizeof(num[1]), "%d", h);
+	text_fill(size, sizeof(size), sc_tx(a, TEXT_TEMPLATE_SIZE), args, 2);
+	n = it->a == TEMPLATE_COMMON ? 0 : sc_len(size);
+	sc_text(sc, it->r.x + 1, it->r.y, it->r.w - 4 - n, it->str, sc_attr(it));
+	if (n)
+		sc_right(sc, it->r, size, SC_DIM);
+}
+
 static void sc_field(struct scene *sc, const struct item *it) {
 	struct rect r = sc_px(sc, it->r);
 	int on = it->flags & IT_ON, w = it->r.w - 2, n = sc_len(it->str);
@@ -748,6 +766,9 @@ static void sc_item(struct scene *sc, const struct app *a,
 	case IT_DROP:
 		sc_box(sc, sc_px(sc, r), sc_tone(TONE_NONE), sc_tone(TONE_ACCENT), 2);
 		sc->s[sc->ns - 1].radius = sc_radius(sc);
+		break;
+	case IT_TEMPLATE:
+		sc_template(sc, a, it);
 		break;
 	}
 }
