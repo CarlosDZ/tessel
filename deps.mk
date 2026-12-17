@@ -25,7 +25,7 @@ PIXMAN_URL = https://cairographics.org/releases/pixman-$(PIXMAN_VERSION).tar.gz
 PIXMAN_SHA256 = d09c44ebc3bd5bee7021c79f922fe8fb2fb57f7320f55e97ff9914d2346a591c
 
 FT_VERSION = 2.14.3
-FT_URL = https://download.savannah.gnu.org/releases/freetype/freetype-$(FT_VERSION).tar.gz
+FT_URL = https://downloads.sourceforge.net/project/freetype/freetype2/$(FT_VERSION)/freetype-$(FT_VERSION).tar.gz
 FT_SHA256 = e61b31ab26358b946e767ed7eb7f4bb2e507da1cfefeb7a8861ace7fd5c899a1
 
 ZLIB_VERSION = 1.3.2
